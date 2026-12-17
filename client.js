@@ -5,7 +5,10 @@
  * 和一个对应图标，正文是一份 Git 来源插件的列表：
  *
  *   · 每一行：仓库、已装 commit → 上游 commit、上游最新 commit 的提交时间、状态徽标；
- *   · 列表下方简单列出非 Git 来源的插件（名称/版本/来源类别），不检查也不更新；
+ *   · npm registry 来源的插件同样检查新版本并更新（委托宿主 updateBundle），
+ *     显示已装版本与最新版本、发布时间；
+ *   · 列表下方简单列出其余来源的插件（link / tarball / 不可直接更新的 registry 包），
+ *     只有名称/版本/来源类别，不检查也不更新；
  *   · 检查更新 / 全部检查：逐行探测上游（宿主侧走 git ls-remote）；
  *   · 更新到 <sha>：二次确认后交给宿主「卸载 → 安装 → 校验」；
  *   · 进度：四步状态条 + 每步耗时 + 实时日志 + 结果横幅，可取消；
@@ -50,9 +53,9 @@ window.__ModuleLoader__.load({
 
     const zh = {
       'nav.label': '插件更新',
-      'page.title': 'Git 插件更新',
-      'page.intro': '列出从 GitHub / Git 安装的插件，检查上游并更新到最新 commit。更新会短暂卸载插件，失败或取消会自动装回原版本。下方另列出非 Git 来源的插件，只显示、不检查。',
-      'page.empty': '没有从 Git 安装的插件。',
+      'page.title': '插件更新',
+      'page.intro': '列出从 GitHub / Git 安装的插件，以及从 npm 注册表安装的插件：检查上游 commit 或注册表最新版本，并一键更新。更新会短暂卸载插件，失败或取消会自动装回原版本。下方另列出本地链接、压缩包等其余来源的插件，只显示、不检查。',
+      'page.empty': '没有从 Git 或 npm 注册表安装的插件。',
       'page.loading': '正在读取插件列表…',
       'page.unavailable': '无法读取更新服务（宿主路由不可用）。',
       'page.retry': '重试',
@@ -66,8 +69,8 @@ window.__ModuleLoader__.load({
       'summary.busy': '正在更新 {name}',
       'action.check': '检查更新',
       'action.checking': '检查中…',
-      'action.updateTo': '更新到 {commit}',
-      'action.confirm': '确认更新到 {commit}',
+      'action.updateTo': '更新到 {target}',
+      'action.confirm': '确认更新到 {target}',
       'action.confirmHint': '再点一次确认',
       'action.cancelUpdate': '取消更新',
       'action.cancelling': '正在取消…',
@@ -92,9 +95,11 @@ window.__ModuleLoader__.load({
       'section.installed': '已装',
       'section.latest': '上游',
       'section.latestCommit': '最新提交',
+      'section.latestPublished': '发布时间',
+      'section.source': '来源',
       'section.compare': '查看差异',
-      'others.title': '其他插件（非 Git 来源）',
-      'others.hint': '这些插件不是从 Git 安装的，本页只列出来，不检查更新。',
+      'others.title': '其他插件（未受管理）',
+      'others.hint': '这些插件来自本地链接、压缩包、或不能被直接更新的注册表包；本页只列出来，不检查更新。',
       'kind.link': '本地链接',
       'kind.tarball': '压缩包',
       'kind.registry': '注册表',
@@ -110,19 +115,20 @@ window.__ModuleLoader__.load({
       'progress.elapsed': '用时 {time}',
       'progress.logs': '详情',
       'progress.target': '目标 {commit}',
-      'result.applied': '已更新到 {commit}，已生效。',
-      'result.restart': '已更新到 {commit}，重启 DSH 后生效。',
+      'result.applied': '已更新到 {target}，已生效。',
+      'result.restart': '已更新到 {target}，重启 DSH 后生效。',
       'result.restartHint': '① 保存当前工作；② 退出并重新启动 DSH；③ 回来刷新页面。只刷新页面不会加载新代码。',
       'result.failed': '更新失败：{reason}',
-      'result.failedRestored': '已回滚到更新前的版本（{commit}）。',
+      'result.failedRestored': '已回滚到更新前的版本（{target}）。',
       'result.failedRestoreFailed': '回滚也失败了：该插件当前未安装，请到插件页重新安装。',
       'result.cancelled': '已取消，已恢复更新前的版本。',
       'result.cancelledNoRestore': '已取消。',
       'result.verifyFailed': '安装结果校验未通过。',
-      'err.notManaged': '这个包不是本工具管理的 Git 依赖',
+      'err.notManaged': '这个包不是本工具管理的插件依赖',
       'err.unknownCommit': '读不到已安装的 commit，可先在插件页重装该插件',
+      'err.unknownVersion': '读不到已安装的版本，可先在插件页重装该插件',
       'err.staleView': '已安装的版本已经变化，请重新检查后再更新',
-      'err.alreadyLatest': '已经是最新 commit',
+      'err.alreadyLatest': '已经是最新版本',
       'err.checkFailed': '检查上游失败',
       'err.jobRunning': '另一个更新正在进行',
       'err.selfUpdate': '不能在自身页面更新本工具，请到插件页处理',
@@ -142,9 +148,9 @@ window.__ModuleLoader__.load({
 
     const en = {
       'nav.label': 'Plugin updates',
-      'page.title': 'Git plugin updates',
-      'page.intro': 'Lists plugins installed from GitHub / Git, checks upstream, and updates them to the latest commit. Updating briefly uninstalls the plugin; a failure or cancellation restores the previous version. Non-Git plugins are listed below for reference only.',
-      'page.empty': 'No plugins are installed from Git.',
+      'page.title': 'Plugin updates',
+      'page.intro': 'Lists plugins installed from GitHub / Git and from the npm registry: checks upstream commits or the newest registry version, and updates them in one click. Updating briefly uninstalls the plugin; a failure or cancellation restores the previous version. Local links, tarballs and other sources are listed below for reference only.',
+      'page.empty': 'No plugins are installed from Git or the npm registry.',
       'page.loading': 'Reading the plugin list…',
       'page.unavailable': 'The update service is unavailable (host route missing).',
       'page.retry': 'Retry',
@@ -158,8 +164,8 @@ window.__ModuleLoader__.load({
       'summary.busy': 'Updating {name}',
       'action.check': 'Check for updates',
       'action.checking': 'Checking…',
-      'action.updateTo': 'Update to {commit}',
-      'action.confirm': 'Confirm update to {commit}',
+      'action.updateTo': 'Update to {target}',
+      'action.confirm': 'Confirm update to {target}',
       'action.confirmHint': 'Click again to confirm',
       'action.cancelUpdate': 'Cancel update',
       'action.cancelling': 'Cancelling…',
@@ -184,9 +190,11 @@ window.__ModuleLoader__.load({
       'section.installed': 'Installed',
       'section.latest': 'Upstream',
       'section.latestCommit': 'Latest commit',
+      'section.latestPublished': 'Published',
+      'section.source': 'Source',
       'section.compare': 'Compare',
-      'others.title': 'Other plugins (non-Git)',
-      'others.hint': 'These plugins were not installed from Git. They are listed here only; no update checks.',
+      'others.title': 'Other plugins (not managed here)',
+      'others.hint': 'These plugins come from local links, tarballs, or registry packages that cannot be updated directly. They are listed here only; no update checks.',
       'kind.link': 'Local link',
       'kind.tarball': 'Tarball',
       'kind.registry': 'Registry',
@@ -202,19 +210,20 @@ window.__ModuleLoader__.load({
       'progress.elapsed': '{time} elapsed',
       'progress.logs': 'Details',
       'progress.target': 'Target {commit}',
-      'result.applied': 'Updated to {commit}.',
-      'result.restart': 'Updated to {commit}. Restart DSH to load it.',
+      'result.applied': 'Updated to {target}.',
+      'result.restart': 'Updated to {target}. Restart DSH to load it.',
       'result.restartHint': '① Save your work; ② quit and restart DSH; ③ come back and reload the page. Reloading alone does not load new code.',
       'result.failed': 'Update failed: {reason}',
-      'result.failedRestored': 'Rolled back to the previous version ({commit}).',
+      'result.failedRestored': 'Rolled back to the previous version ({target}).',
       'result.failedRestoreFailed': 'The rollback also failed: the plugin is not installed. Reinstall it from the Plugins page.',
       'result.cancelled': 'Cancelled; the previous version was restored.',
       'result.cancelledNoRestore': 'Cancelled.',
       'result.verifyFailed': 'The installed result did not verify.',
-      'err.notManaged': 'This package is not a Git dependency managed here',
+      'err.notManaged': 'This package is not a plugin dependency managed here',
       'err.unknownCommit': 'The installed commit cannot be read; reinstall the plugin from the Plugins page',
+      'err.unknownVersion': 'The installed version cannot be read; reinstall the plugin from the Plugins page',
       'err.staleView': 'The installed version changed; check again before updating',
-      'err.alreadyLatest': 'Already at the latest commit',
+      'err.alreadyLatest': 'Already at the latest version',
       'err.checkFailed': 'Checking upstream failed',
       'err.jobRunning': 'Another update is already running',
       'err.selfUpdate': 'This tool cannot update itself here; use the Plugins page',
@@ -295,6 +304,17 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 行的目标标识：registry 行直接显示版本号，Git 行显示短 commit。
+     * @param {any} view 行。
+     * @param {unknown} value commit 或版本号。
+     * @returns {string} 展示文本。
+     */
+    function targetLabel(view, value) {
+      if (view?.kind === 'registry') return typeof value === 'string' && value !== '' ? value : '—';
+      return short(value);
+    }
+
+    /**
      * 汇总列表状态，供页首文案使用。
      * @param {any[]} views 列表。
      * @param {any[] | any} [activeJobs] 正在跑的任务（也兼容传单个任务）。
@@ -323,11 +343,12 @@ window.__ModuleLoader__.load({
       const running = job?.status === 'running' || job?.status === 'cancelling';
       const checking = local.checking === true;
       const missing = view?.installedMissing === true;
+      const installed = view?.kind === 'registry' ? view?.installed?.version : view?.installed?.commit;
       return {
         canCheck: !checking && !running && !missing,
         canUpdate: !checking && !running && !missing && view?.self !== true
           && view?.check?.state === 'behind'
-          && typeof view?.installed?.commit === 'string',
+          && typeof installed === 'string',
         canCancel: running,
       };
     }
@@ -409,6 +430,7 @@ window.__ModuleLoader__.load({
       const keys = {
         NOT_MANAGED: 'err.notManaged',
         UNKNOWN_INSTALLED_COMMIT: 'err.unknownCommit',
+        UNKNOWN_INSTALLED_VERSION: 'err.unknownVersion',
         STALE_VIEW: 'err.staleView',
         ALREADY_LATEST: 'err.alreadyLatest',
         CHECK_FAILED: 'err.checkFailed',
@@ -491,7 +513,7 @@ window.__ModuleLoader__.load({
       if (view?.host !== 'github.com') return undefined;
       const installed = view.installed?.commit;
       const latest = view.check?.latest;
-      if (installed === undefined || latest === undefined) return undefined;
+      if (view?.kind === 'registry' || installed === undefined || latest === undefined) return undefined;
       if (typeof view.repository !== 'string' || view.repository === '') return undefined;
       return `https://github.com/${view.repository}/compare/${installed}...${latest}`;
     }
@@ -681,7 +703,7 @@ window.__ModuleLoader__.load({
     };
 
     /**
-     * 非 Git 插件的一行：名称、包名（与名称不同时）、版本、来源类别、停用态。
+     * 未受管理插件的一行：名称、包名（与名称不同时）、版本、来源类别、停用态。
      * 只有文本，没有任何按钮——这些插件不归本页检查/更新。
      * @param {any[]} items 宿主返回的 `others`。
      * @param {(key: string, params?: any) => string} t 翻译函数。
@@ -854,16 +876,16 @@ window.__ModuleLoader__.load({
        * @param {any} view 行。
        */
       const armOrUpdate = view => {
-        const commit = view?.check?.latest;
-        if (typeof commit !== 'string' || commit === '') return;
-        if (armed !== null && armed.package === view.package && armed.commit === commit) {
+        const target = view?.check?.latest;
+        if (typeof target !== 'string' || target === '') return;
+        if (armed !== null && armed.package === view.package && armed.target === target) {
           if (armedTimer.current !== null) clearTimeout(armedTimer.current);
           armedTimer.current = null;
           setArmed(null);
-          void startUpdate(view, commit);
+          void startUpdate(view, target);
           return;
         }
-        setArmed({ package: view.package, commit });
+        setArmed({ package: view.package, target });
         if (armedTimer.current !== null) clearTimeout(armedTimer.current);
         armedTimer.current = setTimeout(() => {
           armedTimer.current = null;
@@ -874,23 +896,32 @@ window.__ModuleLoader__.load({
       /**
        * 真正起一次更新。
        * @param {any} view 行。
-       * @param {string} commit 目标 commit。
+       * @param {string} target 目标 commit 或版本号。
        * @returns {Promise<void>} 完成后返回。
        */
-      const startUpdate = async (view, commit) => {
+      const startUpdate = async (view, target) => {
         setRowErrors(previous => {
           const next = { ...previous };
           delete next[view.package];
           return next;
         });
         try {
-          const data = await request('POST', {
-            action: 'update',
-            package: view.package,
-            confirm: true,
-            expectedCommit: view.installed?.commit,
-            targetCommit: commit,
-          });
+          const body = view?.kind === 'registry'
+            ? {
+              action: 'update',
+              package: view.package,
+              confirm: true,
+              expectedVersion: view.installed?.version,
+              targetVersion: target,
+            }
+            : {
+              action: 'update',
+              package: view.package,
+              confirm: true,
+              expectedCommit: view.installed?.commit,
+              targetCommit: target,
+            };
+          const data = await request('POST', body);
           if (mounted.current !== true) return;
           if (data?.job !== undefined && data.job !== null) {
             setActiveJobs(previous => [
@@ -985,10 +1016,10 @@ window.__ModuleLoader__.load({
             h('div', { key: 'elapsed', className: 'gu-hint' }, t('progress.elapsed', { time: formatDuration(elapsed) })),
           ]);
         } else if (job.status === 'done' && result?.verified === true) {
-          const commit = short(result.to?.commit);
+          const target = targetLabel(view, result.to?.commit ?? result.to?.version);
           if (result.application === 'restart-required') {
             banner = h('div', { key: 'banner', className: 'gu-banner warn' }, [
-              h('div', { key: 'msg' }, t('result.restart', { commit })),
+              h('div', { key: 'msg' }, t('result.restart', { target })),
               h('div', { key: 'hint', className: 'gu-hint' }, t('result.restartHint')),
               h('button', {
                 key: 'reload',
@@ -999,7 +1030,7 @@ window.__ModuleLoader__.load({
               }, t('action.reload')),
             ]);
           } else {
-            banner = h('div', { key: 'banner', className: 'gu-banner ok' }, t('result.applied', { commit }));
+            banner = h('div', { key: 'banner', className: 'gu-banner ok' }, t('result.applied', { target }));
           }
         } else if (job.status === 'failed') {
           const reason = result?.error?.message ?? job.error?.message ?? t('result.verifyFailed');
@@ -1011,7 +1042,7 @@ window.__ModuleLoader__.load({
           } else if (restored) {
             children.push(h('div', { key: 'extra', className: 'gu-hint' }, restoreFailed
               ? t('result.failedRestoreFailed')
-              : t('result.failedRestored', { commit: short(result.from?.commit) })));
+              : t('result.failedRestored', { target: targetLabel(view, result.from?.commit ?? result.from?.version) })));
           }
           banner = h('div', { key: 'banner', className: 'gu-banner error' }, children);
         }
@@ -1027,7 +1058,9 @@ window.__ModuleLoader__.load({
             row.duration === '' ? null : h('span', { key: 'time', className: 'gu-step-time' }, row.duration),
           ]))),
           h('div', { key: 'line', className: 'gu-job-line' }, [
-            h('span', { key: 'target' }, t('progress.target', { commit: short(result?.to?.commit ?? view.check?.latest) })),
+            h('span', { key: 'target' }, t('progress.target', {
+              commit: targetLabel(view, result?.to?.commit ?? result?.to?.version ?? view.check?.latest),
+            })),
             h('span', { key: 'elapsed' }, t('progress.elapsed', { time: formatDuration(elapsed) })),
           ]),
           banner,
@@ -1051,9 +1084,9 @@ window.__ModuleLoader__.load({
         const running = job?.status === 'running' || job?.status === 'cancelling';
         const checkingRow = checking[view.package] === true;
         const rowError = rowErrors[view.package];
-        const isArmed = armed !== null && armed.package === view.package && armed.commit === view.check?.latest;
+        const isArmed = armed !== null && armed.package === view.package && armed.target === view.check?.latest;
         const check = view.check ?? {};
-        const installed = view.installed?.commit;
+        const installed = view?.kind === 'registry' ? view.installed?.version : view.installed?.commit;
         const latest = check.latest;
         const behind = check.state === 'behind' && typeof latest === 'string';
         const unknown = check.state === 'unknown';
@@ -1073,6 +1106,38 @@ window.__ModuleLoader__.load({
         const actions = rowActions(view, { checking: checkingRow });
         const disableCheck = !actions.canCheck || phase !== 'ready';
         const disableUpdate = !actions.canUpdate;
+        const target = targetLabel(view, latest);
+        const meta = view?.kind === 'registry'
+          ? [
+            h('span', { key: 'source' }, `${t('section.source')}: ${String(view.source ?? '')}`),
+            h('span', { key: 'installed' }, [
+              `${t('section.installed')} `,
+              h('code', { key: 'ver', title: String(installed ?? '') }, typeof installed === 'string' && installed !== '' ? installed : '—'),
+            ]),
+            h('span', { key: 'latest' }, [
+              `${t('section.latest')} `,
+              h('code', { key: 'ver', title: String(latest ?? '') }, typeof latest === 'string' && latest !== '' ? latest : '—'),
+            ]),
+            h('span', { key: 'latestAt' }, `${t('section.latestPublished')}: ${formatDate(check.latestAt)}`),
+          ]
+          : [
+            h('span', { key: 'repo' }, `${t('section.repository')}: ${String(view.repository ?? view.source ?? '')}`),
+            h('span', { key: 'ref' }, view.pinned === true
+              ? t('state.pinned')
+              : t('state.branch', { ref: String(view.ref ?? 'HEAD') })),
+            h('span', { key: 'installed' }, [
+              `${t('section.installed')} `,
+              h('code', { key: 'sha', title: String(installed ?? '') }, short(installed)),
+            ]),
+            h('span', { key: 'latest' }, [
+              `${t('section.latest')} `,
+              h('code', { key: 'sha', title: String(latest ?? '') }, short(latest)),
+            ]),
+            compare === undefined
+              ? null
+              : h('a', { key: 'compare', className: 'gu-link', href: compare, target: '_blank', rel: 'noreferrer noopener' }, t('section.compare')),
+            h('span', { key: 'latestAt' }, `${t('section.latestCommit')}: ${formatDate(check.latestAt)}`),
+          ];
         return h('article', {
           key: view.package,
           className: 'gu-row',
@@ -1095,24 +1160,7 @@ window.__ModuleLoader__.load({
               : null,
             h('span', { key: 'badges', className: 'gu-badges' }, badges),
           ]),
-          h('div', { key: 'meta', className: 'gu-meta' }, [
-            h('span', { key: 'repo' }, `${t('section.repository')}: ${String(view.repository ?? view.source ?? '')}`),
-            h('span', { key: 'ref' }, view.pinned === true
-              ? t('state.pinned')
-              : t('state.branch', { ref: String(view.ref ?? 'HEAD') })),
-            h('span', { key: 'installed' }, [
-              `${t('section.installed')} `,
-              h('code', { key: 'sha', title: String(installed ?? '') }, short(installed)),
-            ]),
-            h('span', { key: 'latest' }, [
-              `${t('section.latest')} `,
-              h('code', { key: 'sha', title: String(latest ?? '') }, short(latest)),
-            ]),
-            compare === undefined
-              ? null
-              : h('a', { key: 'compare', className: 'gu-link', href: compare, target: '_blank', rel: 'noreferrer noopener' }, t('section.compare')),
-            h('span', { key: 'latestAt' }, `${t('section.latestCommit')}: ${formatDate(check.latestAt)}`),
-          ]),
+          h('div', { key: 'meta', className: 'gu-meta' }, meta),
           h('div', { key: 'actions', className: 'gu-row-actions' }, [
             h('button', {
               key: 'check',
@@ -1127,12 +1175,12 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: isArmed ? 'gu-btn gu-outline gu-armed' : 'gu-btn gu-primary',
                 disabled: disableUpdate,
-                title: isArmed ? t('action.confirmHint') : t('action.updateTo', { commit: short(latest) }),
+                title: isArmed ? t('action.confirmHint') : t('action.updateTo', { target }),
                 onClick: () => armOrUpdate(view),
               }, h(Glyph, { key: 'icon', paths: isArmed ? ICONS.warn : ICONS.refresh }),
               isArmed
-                ? t('action.confirm', { commit: short(latest) })
-                : t('action.updateTo', { commit: short(latest) }))
+                ? t('action.confirm', { target })
+                : t('action.updateTo', { target }))
               : null,
             running
               ? h('button', {
@@ -1153,11 +1201,11 @@ window.__ModuleLoader__.load({
         ]);
       });
 
-      const gitList = views.length === 0
+      const mainList = views.length === 0
         ? h('p', { key: 'empty', className: 'gu-empty' }, t('page.empty'))
         : h('div', { key: 'list', className: 'gu-list' }, rows);
 
-      // 非 Git 插件：放在 Git 列表下方，只列名称/版本/来源，不给任何操作。
+      // 未受管理的来源：放在主列表下方，只列名称/版本/来源，不给任何操作。
       const othersSection = others.length === 0 ? null : h('section', { key: 'others', className: 'gu-others' }, [
         h('h3', { key: 'title', className: 'gu-others-title' }, t('others.title')),
         h('p', { key: 'hint', className: 'gu-hint' }, t('others.hint')),
@@ -1178,7 +1226,7 @@ window.__ModuleLoader__.load({
               onClick: () => { setPhase('loading'); void refresh(); },
             }, t('page.retry')),
           ])
-          : h('div', { key: 'content', className: 'gu-content' }, [gitList, othersSection]));
+          : h('div', { key: 'content', className: 'gu-content' }, [mainList, othersSection]));
 
       return h('div', { className: 'gu-page' }, [
         h('style', { key: 'css' }, CSS),
@@ -1262,6 +1310,7 @@ window.__ModuleLoader__.load({
       formatClock,
       formatDate,
       short,
+      targetLabel,
       interpolate,
       summarize,
       stepRows,

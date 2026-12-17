@@ -386,3 +386,33 @@ test('summarize lists every concurrent job', () => {
   const summary = summarize([], [{ package: 'a' }, { package: 'b' }])
   assert.deepEqual(Array.from(summary.active), ['a', 'b'])
 })
+
+test('targetLabel shows full versions for registry rows and short commits for Git rows', () => {
+  const { targetLabel } = client.__test
+  assert.equal(targetLabel({ kind: 'registry' }, '1.2.3-beta.1'), '1.2.3-beta.1')
+  assert.equal(targetLabel({ kind: 'git' }, 'a'.repeat(40)), 'aaaaaaa')
+  assert.equal(targetLabel({ kind: 'registry' }, ''), '—')
+})
+
+test('rowActions lets registry rows update when the installed version is known', () => {
+  const { rowActions } = client.__test
+  const behind = {
+    package: 'reg',
+    kind: 'registry',
+    installed: { version: '1.0.0' },
+    check: { state: 'behind', latest: '1.2.0' },
+  }
+  assert.deepEqual({ ...rowActions(behind) }, { canCheck: true, canUpdate: true, canCancel: false })
+  assert.equal(rowActions({ ...behind, installed: {} }).canUpdate, false)
+  assert.equal(rowActions({ ...behind, kind: 'git' }).canUpdate, false)
+})
+
+test('registry dictionary keys and unknown-version error are present in both locales', () => {
+  const { zh, en } = client.__test.dicts
+  for (const key of ['section.latestPublished', 'section.source', 'err.unknownVersion', 'err.alreadyLatest']) {
+    assert.equal(typeof zh[key], 'string', `zh ${key}`)
+    assert.equal(typeof en[key], 'string', `en ${key}`)
+  }
+  const t = (key, params) => (zh[key] === undefined ? key : client.__test.interpolate(zh[key], params))
+  assert.equal(client.__test.errorText('UNKNOWN_INSTALLED_VERSION', 'x', t), zh['err.unknownVersion'])
+})

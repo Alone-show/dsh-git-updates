@@ -172,3 +172,21 @@ test('old finished jobs are dropped once the retained window is exceeded', async
   assert.equal(runner.view(ids[0]), undefined)
   assert.notEqual(runner.view(ids.at(-1)), undefined)
 })
+
+test('advance moves a job through the host update steps and logs them', async () => {
+  const runner = new JobRunner()
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const job = runner.start('pkg', async () => { await gate; return { verified: true } })
+  assert.equal(runner.advance('missing', 'installing', 'x'), false)
+  assert.equal(runner.advance(job.requestId, 'removing', '正在卸载原版本'), true)
+  assert.equal(job.step, 'removing')
+  assert.equal(job.steps[0].status, 'done')
+  assert.equal(runner.advance(job.requestId, 'installing', '正在安装目标版本'), true)
+  assert.equal(job.steps[1].status, 'done')
+  assert.equal(job.steps[2].status, 'running')
+  assert.equal(job.logs.some(entry => entry.message === '正在安装目标版本'), true)
+  release()
+  const done = await settled(runner, job.id)
+  assert.equal(done.status, 'done')
+})

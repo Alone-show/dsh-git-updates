@@ -97,10 +97,24 @@ test('POST update requires confirm and passes the expected commit', async () => 
   const accepted = await route.fetch(post({ action: 'update', package: 'pkg', confirm: true, expectedCommit: 'a'.repeat(40) }))
   assert.equal(accepted.status, 200)
   assert.equal((await accepted.json()).jobId, 'job-1')
-  assert.deepEqual(service.calls.at(-1), ['update', 'pkg', { expectedCommit: 'a'.repeat(40), targetCommit: undefined, force: false }])
+  assert.deepEqual(service.calls.at(-1), ['update', 'pkg', {
+    expectedCommit: 'a'.repeat(40), targetCommit: undefined,
+    expectedVersion: undefined, targetVersion: undefined, force: false,
+  }])
   const withTarget = await route.fetch(post({ action: 'update', package: 'pkg', confirm: true, targetCommit: 'b'.repeat(40) }))
   assert.equal(withTarget.status, 200)
-  assert.deepEqual(service.calls.at(-1), ['update', 'pkg', { expectedCommit: undefined, targetCommit: 'b'.repeat(40), force: false }])
+  assert.deepEqual(service.calls.at(-1), ['update', 'pkg', {
+    expectedCommit: undefined, targetCommit: 'b'.repeat(40),
+    expectedVersion: undefined, targetVersion: undefined, force: false,
+  }])
+  const withVersion = await route.fetch(post({
+    action: 'update', package: 'pkg', confirm: true, expectedVersion: '1.0.0', targetVersion: '1.2.0',
+  }))
+  assert.equal(withVersion.status, 200)
+  assert.deepEqual(service.calls.at(-1), ['update', 'pkg', {
+    expectedCommit: undefined, targetCommit: undefined,
+    expectedVersion: '1.0.0', targetVersion: '1.2.0', force: false,
+  }])
 })
 
 test('POST cancel, invalid action and missing fields', async () => {

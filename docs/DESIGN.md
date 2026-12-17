@@ -1,8 +1,10 @@
-# dsh-git-updates 方案文档（0.5.0）
+# dsh-git-updates 方案文档（0.6.0）
 
-> 目标：给「从 GitHub / Git 拉取安装的插件」补上检查更新与一键更新的能力，入口放在**设置**里。
-> 运行环境：DSH Desktop（`next` 通道，profile=`desktop`，DSH `0.2.2-rc.5`），Linux，Node 22，pnpm 11.28.5。
-> 文档日期：2026-11-25 · 插件版本：0.5.0（`link:/home/my/Downloads/dsh-git-updates`）
+> 目标：给「从 GitHub / Git 拉取安装的插件」以及「从 npm registry 安装的插件」补上检查更新与一键更新的能力，入口放在**设置**里。
+> 运行环境：DSH Desktop（`next` 通道，profile=`desktop`，DSH `2.0.28-next`），Linux，Node 22。
+> 文档日期：2026-12-17 · 插件版本：0.6.0（`link:/home/my/Downloads/dsh-git-updates`）
+>
+> **0.6.0**：主列表新增 **npm registry 安装的 profile 插件**（宿主 `BundleInfo.update === 'registry'`）：检查走宿主 `listVersions`，更新委托宿主 `updateBundle`，只挑可安装的最新版本（跳过预发布/已弃用/不兼容/无 `dsh.bundle`）；状态文件新增 `kind: 'registry'` 记录与 `restartPending.version`。其余来源（link / tarball / 不可直接更新的 registry 包）继续只在下方列出。
 >
 > **0.5.0**：列表行把「上次检查时间」换成**上游最新 commit 的提交时间**（宿主用一次性 `git fetch --depth=1 --filter=tree:0` 读 committer date，同一个 commit 只抓一次）；Git 列表下方简单列出**非 Git 来源的插件**（registry / tarball / `link:`，只有名称、版本与来源类别，不检查不更新）。
 >
@@ -33,17 +35,18 @@ DSH 自带插件管理器**已经**有更新入口（详情页「更新」、`li
 
 **目标**
 
-1. 在**设置**里新增独立一栏「插件更新」：显示仓库、跟踪分支、已装 commit、上游最新 commit 及其提交时间。
-2. 每行可检查更新、可一键更新到上游最新 commit，保持原「启用状态」不变。
+1. 在**设置**里新增独立一栏「插件更新」：Git 插件显示仓库、跟踪分支、已装 commit、上游最新 commit 及其提交时间；npm registry 插件显示来源 spec、已装版本、最新版本及其发布时间。
+2. 每行可检查更新、可一键更新到上游最新 commit 或 registry 最新版本，保持原「启用状态」不变。
 3. **更新时那一行不能消失**：卸载阶段包会从宿主插件列表里消失，界面必须保留该行并显示进度。
 4. 更新失败/取消自动回滚到原版本，并如实报告失败原因。
-5. 只检查/更新 Git 来源依赖；registry、tarball、`link:` 在列表下方简单列出，不给操作。
+5. 检查/更新 Git 来源依赖和宿主判定可更新的 npm registry 依赖；tarball、`link:` 与旧宿主下不能管理的 registry 包在列表下方简单列出，不给操作。
 6. 不引入新凭据、不新增常驻后台请求（页面打开或点按钮时才探测）。
 
 **非目标**
 
 - 不处理 `link:` 到本地克隆的插件（`dsh-kb`、`mdm-ssh`），那是 `git pull` 场景；只列出。
-- 不检查/更新 registry / tarball 来源；只列出。
+- 不检查/更新 tarball 来源，也不更新宿主不认为可直接更新的 registry 包（别名、已装非 semver、兼容性被拒等）；只列出。
+- 不提供版本列表选择器或降级；registry 只更新到当前可安装的最新版本。
 - 不直接调用 `pnpm`（所有包变更委托给宿主 plugin manager）。
 - 不做 GitHub API 调用（免 token、免限流），只用 `git ls-remote`。
 - 不在插件详情页、插件页标签或全局浮层添加任何控件。
@@ -119,7 +122,7 @@ DSH 自带插件管理器**已经**有更新入口（详情页「更新」、`li
 3. 宿主探测：`git -c core.askPass= ls-remote --exit-code -- <url> <ref|HEAD>`，子进程禁掉一切交互（不弹窗要凭据）；默认 HTTPS 先试，凭据类失败或 GitHub 对私有仓库匿名返回的 `Repository not found.` 且允许回退时改试 SSH。已记为 `transport: ssh` 的包反过来先试 SSH、HTTPS 只当兜底。
 4. 比较 `latest` 与已装 commit → `current` / `behind`；失败 → `unknown` + `{kind, message}`。
 5. 读上游最新 commit 的**提交时间**（committer date）：一次性裸仓库里 `git fetch --depth=1 --no-tags --filter=tree:0` 目标 commit，`git log -1 --format=%cI`，随即删目录；先按 sha 抓、不行再按 ref 兜底，失败只丢时间不影响检查结论。**同一个 commit 只抓一次**（时间不会变，记在 `lastCheck.latestAt` 里复用）。
-6. 结果写 `.git-updates/state.json` 的 `lastCheck`，返回给页面；非 Git 来源的插件不探测，只按 `listBundles()` 报出名称/版本/来源类别（`others`）。
+6. 结果写 `.git-updates/state.json` 的 `lastCheck`，返回给页面；registry 来源改走宿主 `listVersions`，其余不能管理的来源不探测，只按 `listBundles()` 报出名称/版本/来源类别（`others`）。
 
 ### 6.2 更新（有序、可回滚）
 
@@ -141,6 +144,32 @@ DSH 自带插件管理器**已经**有更新入口（详情页「更新」、`li
 - **为什么回滚要钉旧 commit**：分支可能在更新期间前进，只有 sha 能精确复原「更新前那个版本」。
 - **取消语义**：`requestId` 传给 `installBundle`，页面点「取消」时宿主 `cancelInstall` 终止 pnpm 并还原文件；若卸载已经完成，编排会把旧版本装回去。
 - **校验放在安装后**：不联网读目标 commit 的 `package.json`，宁可装完再验、验不过自动回滚。
+
+### 6.2.1 npm registry 插件（0.6.0）
+
+```
+listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/updateBundle
+检查：manager.listVersions(name)
+      状态 listed  → selectRegistryTarget(versions, installed)
+                      有可装版本 → behind（latest=版本，latestAt=publishedAt，registry=应答源）
+                      没有       → current（latest=已装版本，latestAt=null）
+      状态 refused → unknown + {kind: problem, message: reason}
+更新：POST {action:'update', expectedVersion, targetVersion}
+      service.updateRegistry 前置校验 → 捕获 snapshot → 起任务
+      manager.updateBundle(name, targetVersion, {registry?, requestId})
+        ├─ 成功（step=install 且 result.application=applied/restart-required）
+        │    → verifying：node_modules/<name>/package.json 的包名、版本、dsh.bundle.patch
+        │    → 失败则 removeBundle + installBundle('name@旧版本') 后报 VERIFY_FAILED
+        └─ 失败/取消 → 宿主内部回滚，页面记录 result.restore
+      进度由 plugin-manager/update-state 的 removing/installing 事件推进，restoring 写日志
+```
+
+要点：
+
+- **为什么委托 `updateBundle`**：宿主已经实现了 registry 更新的全部安全检查（目标必须更新、必须存在且声明 `dsh.bundle`、必须兼容当前 DSH）、注册表回退、卸载/覆盖安装与失败回滚；自己 `removeBundle → installBundle` 会绕过这些检查并复制一套容易分叉的回滚逻辑。
+- **为什么只给一个目标版本**：页面定位是「一键更新到最新」，不提供版本选择/降级；目标从 `listVersions` 的最新在前列表里挑第一个可安装版本，默认跳过预发布（已装是预发布时除外）、已弃用、不兼容、非 bundle 的版本。
+- **状态兼容**：检查/更新/待重启记录都带 `kind`；旧记录没有 `kind` 按 Git 处理，行类型变化后不会误用旧结论。registry 的待重启记录用 `version` 而不是 `commit`。
+- **旧宿主降级**：没有 `update` 字段或没有 `listVersions/updateBundle` 时，registry 行仍归「其他插件」，不显示任何控件。
 
 ### 6.3 为什么需要「粘性行」
 

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runUpdate, verifyInstall } from '../lib/update.js'
+import { runUpdate, verifyInstall, verifyRegistryInstall } from '../lib/update.js'
 
 const sha = char => char.repeat(40)
 const OLD = sha('a')
@@ -289,6 +289,38 @@ test('a failed SSH install rolls back through the same SSH address', async () =>
     assert.equal(manager.calls.install.length, 2)
     assert.equal(manager.calls.install[1].spec, `pkg@git+ssh://git@github.com/owner/repo.git#${OLD}`)
     assert.equal(result.restore.spec, `github:owner/repo#${OLD}`)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('verifyRegistryInstall accepts the target version and rejects mismatches', async () => {
+  const dir = await makeProfile('reg')
+  try {
+    await writeFile(join(dir, 'node_modules', 'reg', 'package.json'), JSON.stringify({
+      name: 'reg', version: '1.2.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }), 'utf8')
+    const ok = await verifyRegistryInstall(dir, 'reg', '1.2.0')
+    assert.equal(ok.ok, true)
+    assert.equal(ok.version, '1.2.0')
+
+    const stale = await verifyRegistryInstall(dir, 'reg', '1.3.0')
+    assert.equal(stale.ok, false)
+    assert.match(stale.problems.join('；'), /1\.2\.0/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('verifyRegistryInstall rejects a package without a bundle patch', async () => {
+  const dir = await makeProfile('reg')
+  try {
+    await writeFile(join(dir, 'node_modules', 'reg', 'package.json'), JSON.stringify({
+      name: 'reg', version: '1.2.0',
+    }), 'utf8')
+    const result = await verifyRegistryInstall(dir, 'reg', '1.2.0')
+    assert.equal(result.ok, false)
+    assert.match(result.problems.join('；'), /dsh\.bundle\.patch/)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

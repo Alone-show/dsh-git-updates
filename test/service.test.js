@@ -974,3 +974,214 @@ test('once a repo is known to need SSH, later checks and updates keep using SSH'
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+function registryBundle(name = 'reg', version = '1.0.0') {
+  return { ...bundleFor(name, '^1.0.0'), version, update: 'registry' }
+}
+
+function registryManager(dir, bundles, versionList, options = {}) {
+  const calls = { listVersions: [], update: [] }
+  const base = fakeManager(dir, bundles)
+  return {
+    ...base,
+    calls: { ...base.calls, ...calls },
+    async listVersions(name) {
+      calls.listVersions.push(name)
+      return typeof versionList === 'function' ? versionList(name) : versionList
+    },
+    async updateBundle(name, version, updateOptions) {
+      calls.update.push({ name, version, options: updateOptions })
+      if (options.onUpdate !== undefined) return await options.onUpdate({ name, version, options: updateOptions })
+      await writeFile(join(dir, 'node_modules', name, 'package.json'), JSON.stringify({
+        name, version, dsh: { bundle: { patch: './cordis.patch.yml' } },
+      }), 'utf8')
+      return {
+        from: '1.0.0', to: version, step: 'install',
+        result: { changed: true, application: 'applied', stage: 'install', target: `${name}@${version}` },
+      }
+    },
+  }
+}
+
+const NEWER_LIST = {
+  status: 'listed',
+  installed: '1.0.0',
+  registry: 'https://registry.npmjs.org/',
+  versions: [
+    { version: '1.3.0-rc.1', publishedAt: '2026-12-03T00:00:00.000Z', tags: [], prerelease: true, bundle: true },
+    { version: '1.2.0', publishedAt: '2026-12-02T00:00:00.000Z', tags: ['latest'], prerelease: false, bundle: true },
+  ],
+  omitted: 0,
+}
+
+test('registry bundles are listed, checked against the registry and updated through the host', async () => {
+  const dir = await makeProfile('reg')
+  try {
+    await writeFile(join(dir, 'node_modules', 'reg', 'package.json'), JSON.stringify({
+      name: 'reg', version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }), 'utf8')
+    const manager = registryManager(dir, [registryBundle()], NEWER_LIST)
+    const service = createService({ manager, profileDir: dir, config: resolveConfig({}) })
+    const views = await service.list()
+    assert.deepEqual(views.map(view => [view.package, view.kind]), [['reg', 'registry']])
+    assert.deepEqual(views[0].installed, { version: '1.0.0' })
+    assert.deepEqual(await service.others(), [])
+
+    const checked = await service.check('reg', { force: true })
+    assert.equal(checked.check.state, 'behind')
+    assert.equal(checked.check.latest, '1.2.0')
+    assert.equal(checked.check.latestAt, '2026-12-02T00:00:00.000Z')
+    assert.equal(checked.check.registry, 'https://registry.npmjs.org/')
+
+    const started = await service.update('reg', { expectedVersion: '1.0.0', targetVersion: '1.2.0' })
+    const job = await waitJob(service, started.jobId)
+    assert.equal(job.status, 'done')
+    assert.equal(manager.calls.update.length, 1)
+    assert.equal(manager.calls.update[0].name, 'reg')
+    assert.equal(manager.calls.update[0].version, '1.2.0')
+    assert.equal(manager.calls.update[0].options.registry, 'https://registry.npmjs.org/')
+    // 更新链路只有宿主 updateBundle，不自己 removeBundle / installBundle。
+    assert.deepEqual(manager.calls.remove, [])
+    assert.deepEqual(manager.calls.install, [])
+    const state = await readState(dir)
+    assert.equal(state.packages.reg.lastUpdate.kind, 'registry')
+    assert.equal(state.packages.reg.lastUpdate.to.version, '1.2.0')
+    assert.equal(state.packages.reg.lastCheck.kind, 'registry')
+    assert.equal(state.packages.reg.lastCheck.state, 'current')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('registry check reports a refused registry answer without changing the installed plugin', async () => {
+  const dir = await makeProfile('reg')
+  try {
+    const manager = registryManager(dir, [registryBundle()], {
+      status: 'refused', problem: 'network', reason: 'registry unreachable', attempts: [],
+    })
+    const service = createService({ manager, profileDir: dir, config: resolveConfig({}) })
+    const checked = await service.check('reg', { force: true })
+    assert.equal(checked.check.state, 'unknown')
+    assert.deepEqual(checked.check.error, { kind: 'network', message: 'registry unreachable' })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('registry update rejects a stale expected version and an already-current target', async () => {
+  const dir = await makeProfile('reg')
+  try {
+    const manager = registryManager(dir, [registryBundle()], NEWER_LIST)
+    const service = createService({ manager, profileDir: dir, config: resolveConfig({}) })
+    await assert.rejects(service.update('reg', { expectedVersion: '0.9.0', targetVersion: '1.2.0' }),
+      error => error.code === 'STALE_VIEW')
+    await assert.rejects(service.update('reg', { expectedVersion: '1.0.0', targetVersion: '1.0.0' }),
+      error => error.code === 'ALREADY_LATEST')
+    assert.equal(manager.calls.update.length, 0)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('registry update reports host failure and restore without installing by itself', async () => {
+  const dir = await makeProfile('reg')
+  try {
+    const manager = registryManager(dir, [registryBundle()], NEWER_LIST, {
+      onUpdate: async () => ({
+        from: '1.0.0', to: '1.2.0', step: 'install',
+        result: {
+          changed: false, application: 'failed', stage: 'install', target: 'reg@1.2.0',
+          error: { code: 'install-failed', diagnostic: 'boom' },
+        },
+        restore: { changed: true, application: 'applied', stage: 'install', target: 'reg@1.0.0' },
+      }),
+    })
+    const service = createService({ manager, profileDir: dir, config: resolveConfig({}) })
+    const started = await service.update('reg', { expectedVersion: '1.0.0', targetVersion: '1.2.0' })
+    const job = await waitJob(service, started.jobId)
+    assert.equal(job.status, 'failed')
+    assert.equal(job.error.code, 'INSTALL_FAILED')
+    assert.equal(job.result.restore.spec, 'reg@1.0.0')
+    assert.deepEqual(manager.calls.remove, [])
+    assert.deepEqual(manager.calls.install, [])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('registry update without a host update-state event still completes in four steps', async () => {
+  const dir = await makeProfile('reg')
+  try {
+    const manager = registryManager(dir, [registryBundle()], NEWER_LIST)
+    const service = createService({ manager, profileDir: dir, config: resolveConfig({}) })
+    await service.check('reg', { force: true })
+    const started = await service.update('reg', { expectedVersion: '1.0.0', targetVersion: '1.2.0' })
+    const job = await waitJob(service, started.jobId)
+    assert.deepEqual(job.steps.map(step => step.status), ['done', 'done', 'done', 'done'])
+    assert.equal(service.onUpdateState({ requestId: 'unknown', step: 'installing' }), undefined)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('registry bundles stay in others when the host has no registry update APIs', async () => {
+  const dir = await makeProfile('reg')
+  try {
+    const manager = fakeManager(dir, [registryBundle()])
+    const service = createService({ manager, profileDir: dir, config: resolveConfig({}) })
+    assert.deepEqual(await service.list(), [])
+    assert.deepEqual((await service.others()).map(item => item.package), ['reg'])
+    assert.equal((await service.view('reg')).applicable, false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('check records from another source kind are ignored', async () => {
+  const dir = await makeProfile()
+  try {
+    await mkdir(join(dir, '.git-updates'), { recursive: true })
+    await writeFile(join(dir, '.git-updates', 'state.json'), JSON.stringify({
+      version: 1,
+      packages: {
+        pkg: {
+          lastCheck: { at: '2026-12-01T00:00:00.000Z', kind: 'registry', state: 'behind', latest: '9.9.9' },
+          restartPending: { version: '9.9.9', kind: 'registry', at: '2026-12-01T00:00:00.000Z', bootId: 'other' },
+        },
+      },
+    }), 'utf8')
+    const manager = fakeManager(dir, [bundleFor('pkg')])
+    const service = createService({ manager, profileDir: dir, config: resolveConfig({}) })
+    const view = await service.view('pkg')
+    assert.equal(view.check.at, null)
+    assert.equal(view.pendingRestart, undefined)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('check re-queries when the cached conclusion disagrees with the installed version', async () => {
+  const dir = await makeProfile('reg')
+  try {
+    await mkdir(join(dir, '.git-updates'), { recursive: true })
+    await writeFile(join(dir, '.git-updates', 'state.json'), JSON.stringify({
+      version: 1,
+      packages: {
+        reg: {
+          lastCheck: {
+            at: new Date().toISOString(), kind: 'registry', state: 'current',
+            latest: '1.2.0', latestAt: null, registry: 'https://registry.npmjs.org/',
+          },
+        },
+      },
+    }), 'utf8')
+    const manager = registryManager(dir, [registryBundle()], NEWER_LIST)
+    const service = createService({ manager, profileDir: dir, config: resolveConfig({}) })
+    // 不传 force：默认会命中新鲜缓存，但这里结论与已装 1.0.0 对不上，必须重查。
+    const checked = await service.check('reg')
+    assert.equal(checked.check.state, 'behind')
+    assert.equal(checked.check.latest, '1.2.0')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

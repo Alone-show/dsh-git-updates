@@ -152,3 +152,30 @@ test('mounting schedules the background sweep when it is enabled', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('mounting subscribes to host update-state events for registry progress', async () => {
+  const dir = await makeProfile()
+  const disposers = []
+  const handlers = {}
+  try {
+    const ctx = fakeContext(dir, { async listBundles() { return [bundle()] } }, disposers)
+    ctx.on = (event, handler) => {
+      handlers[event] = handler
+      return () => { delete handlers[event] }
+    }
+    await apply(ctx, { backgroundCheckMs: 0 })
+    assert.equal(typeof handlers['plugin-manager/update-state'], 'function')
+    assert.equal(typeof handlers['plugin-manager/install-log'], 'function')
+    assert.doesNotThrow(() => handlers['plugin-manager/update-state']({ requestId: 'x', step: 'installing' }))
+    assert.doesNotThrow(() => handlers['plugin-manager/update-state']({ requestId: 'x', step: 'restoring' }))
+    for (const dispose of disposers.reverse()) {
+      if (typeof dispose === 'function') dispose()
+    }
+    assert.equal(handlers['plugin-manager/update-state'], undefined)
+  } finally {
+    for (const dispose of disposers.reverse()) {
+      if (typeof dispose === 'function') dispose()
+    }
+    await rm(dir, { recursive: true, force: true })
+  }
+})

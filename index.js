@@ -2,15 +2,17 @@
  * dsh-git-updates —— 宿主半侧。
  *
  * 做四件事，别的都在 lib/ 里：
- *   1. 认领 profile 里 github: / git+https: / git@host: 安装的插件（来源解析见 lib/git-source.js）；
+ *   1. 认领 profile 里 github: / git+https: / git@host: 安装的插件（来源解析见 lib/git-source.js），
+ *      以及宿主报告 `update: 'registry'` 的 npm registry 插件；
  *   2. 读 pnpm-lock.yaml 拿到「实际装的是哪个 commit」；
  *   3. 注册同源路由 /api/dsh-git-updates，把「检查上游」「更新到目标 commit」
  *      「取消」暴露给设置页（见 lib/route.js 与 client.js）；
  *   4. 把宿主 plugin-manager 的安装日志/阶段转给任务，让设置页的进度看得见。
  *
- * 真正的包变更全部委托给宿主插件管理器（ctx.pluginManager）：
- * removeBundle → installBundle → 校验 → 失败时把原 spec 装回去，
- * 不自己跑 pnpm。浏览器半侧只拿到结果，拿不到任何凭据。
+ * 真正的包变更全部委托给宿主插件管理器（ctx.pluginManager）：Git 来源用
+ * removeBundle → installBundle → 校验 → 失败时把原 spec 装回去；registry 来源
+ * 直接调用宿主的 updateBundle（它自己完成校验、卸载/安装与回滚）。不自己跑
+ * pnpm。浏览器半侧只拿到结果，拿不到任何凭据。
  */
 
 import { readFileSync } from 'node:fs'
@@ -25,7 +27,7 @@ export const name = 'git-updates'
 export const inject = ['pluginManager', 'profileContext']
 
 /**
- * 读本包名字：设置页会列出所有 Git 来源插件，本工具自己不允许在自身页面更新。
+ * 读本包名字：设置页会列出所有受管插件，本工具自己不允许在自身页面更新。
  * @returns {string | undefined} 包名。
  */
 function readOwnPackageName() {
@@ -69,11 +71,13 @@ export async function apply(ctx, config) {
     if (typeof ctx.on !== 'function') return
     const offLog = ctx.on('plugin-manager/install-log', chunk => { service.onInstallLog(chunk) })
     const offState = ctx.on('plugin-manager/install-state', progress => { service.onInstallState(progress) })
+    const offUpdate = ctx.on('plugin-manager/update-state', progress => { service.onUpdateState(progress) })
     return () => {
       offLog()
       offState()
+      offUpdate?.()
     }
-  }, 'git-updates: 安装日志')
+  }, 'git-updates: 安装日志与更新阶段')
 
   // 后台巡检默认关闭（backgroundCheckMs: 0）；设置页打开时会自行检查。
   ctx.effect(() => {
