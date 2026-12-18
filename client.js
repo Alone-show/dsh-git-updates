@@ -54,7 +54,6 @@ window.__ModuleLoader__.load({
     const zh = {
       'nav.label': '插件更新',
       'page.title': '插件更新',
-      'page.intro': '列出从 GitHub / Git 安装的插件，以及从 npm 注册表安装的插件：检查上游 commit 或注册表最新版本，并一键更新。更新会短暂卸载插件，失败或取消会自动装回原版本。下方另列出本地链接、压缩包等其余来源的插件，只显示、不检查。',
       'page.empty': '没有从 Git 或 npm 注册表安装的插件。',
       'page.loading': '正在读取插件列表…',
       'page.unavailable': '无法读取更新服务（宿主路由不可用）。',
@@ -100,7 +99,6 @@ window.__ModuleLoader__.load({
       'section.source': '来源',
       'section.compare': '查看差异',
       'others.title': '其他插件（未受管理）',
-      'others.hint': '这些插件来自本地链接、压缩包、或不能被直接更新的注册表包；本页只列出来，不检查更新。',
       'kind.link': '本地链接',
       'kind.tarball': '压缩包',
       'kind.registry': '注册表',
@@ -120,7 +118,6 @@ window.__ModuleLoader__.load({
       'progress.target': '目标 {commit}',
       'result.applied': '已更新到 {target}，已生效。',
       'result.restart': '已更新到 {target}，重启 DSH 后生效。',
-      'result.restartHint': '① 保存当前工作；② 退出并重新启动 DSH；③ 回来刷新页面。只刷新页面不会加载新代码。',
       'result.failed': '更新失败：{reason}',
       'result.failedRestored': '已回滚到更新前的版本（{target}）。',
       'result.failedRestoreFailed': '回滚也失败了：该插件当前未安装，请到插件页重新安装。',
@@ -156,21 +153,18 @@ window.__ModuleLoader__.load({
       'reason.module-comparison': '模块内容变化，重启后加载',
       'reason.package-moved': '包位置变化，重启后生效',
       'reason.self-link': '本工具文件已在磁盘更新，需重启 DSH 加载新代码',
-      'self.hint': '本工具自身的更新请到插件页执行。',
       'self.title': '本工具',
       'self.mode.link': '本地 Git 克隆',
       'self.mode.git': 'Git 依赖',
       'self.mode.registry': 'npm registry',
       'self.mode.link-nogit': '本地链接（非 Git）',
       'self.mode.other': '其他来源',
-      'self.hintLink': '本地 Git 克隆：原地快进更新工作区，重启 DSH 后生效；有未提交改动或本地提交时不会更新。',
-      'self.hintGit': '本工具当前以 Git 依赖安装，不能在本页自更新。请 clone 到本地，再卸载后改用 link: 安装并重启 DSH：',
-      'self.hintRegistry': '本工具当前以 npm registry 依赖安装，请到插件页更新，或 clone 到本地后以 link: 重装。',
-      'self.hintNogit': '本工具的本地链接不是 Git 克隆，无法自更新。',
-      'self.hintOther': '当前安装方式不能在本页自更新。',
-      'self.codeChangedHint': '磁盘上的代码已经更新，重启 DSH 后生效。',
+      'self.hintGit': 'Git 安装不能在此自更新，请改为本地克隆：',
+      'self.hintRegistry': 'npm 安装不能在此自更新，请到插件页更新。',
+      'self.hintNogit': '本地链接不是 Git 克隆，无法自更新。',
+      'self.hintOther': '当前安装方式不能在此自更新。',
       'self.switchClone': 'git clone <仓库地址> ~/.dsh/plugins/{package}',
-      'self.switchLink': '再以 link:~/.dsh/plugins/{package} 重新安装并重启 DSH',
+      'self.switchLink': '再以 link:~/.dsh/plugins/{package} 重装并重启 DSH',
       'self.pathLabel': '本地路径',
       'self.notice.recovered': '上次自更新已完成，已补记状态。',
       'self.notice.interrupted': '上次自更新未完成（本地 HEAD 没有变化）。',
@@ -182,7 +176,6 @@ window.__ModuleLoader__.load({
     const en = {
       'nav.label': 'Plugin updates',
       'page.title': 'Plugin updates',
-      'page.intro': 'Lists plugins installed from GitHub / Git and from the npm registry: checks upstream commits or the newest registry version, and updates them in one click. Updating briefly uninstalls the plugin; a failure or cancellation restores the previous version. Local links, tarballs and other sources are listed below for reference only.',
       'page.empty': 'No plugins are installed from Git or the npm registry.',
       'page.loading': 'Reading the plugin list…',
       'page.unavailable': 'The update service is unavailable (host route missing).',
@@ -228,7 +221,6 @@ window.__ModuleLoader__.load({
       'section.source': 'Source',
       'section.compare': 'Compare',
       'others.title': 'Other plugins (not managed here)',
-      'others.hint': 'These plugins come from local links, tarballs, or registry packages that cannot be updated directly. They are listed here only; no update checks.',
       'kind.link': 'Local link',
       'kind.tarball': 'Tarball',
       'kind.registry': 'Registry',
@@ -248,7 +240,6 @@ window.__ModuleLoader__.load({
       'progress.target': 'Target {commit}',
       'result.applied': 'Updated to {target}.',
       'result.restart': 'Updated to {target}. Restart DSH to load it.',
-      'result.restartHint': '① Save your work; ② quit and restart DSH; ③ come back and reload the page. Reloading alone does not load new code.',
       'result.failed': 'Update failed: {reason}',
       'result.failedRestored': 'Rolled back to the previous version ({target}).',
       'result.failedRestoreFailed': 'The rollback also failed: the plugin is not installed. Reinstall it from the Plugins page.',
@@ -284,21 +275,18 @@ window.__ModuleLoader__.load({
       'reason.module-comparison': 'Module content changed; loads after restart',
       'reason.package-moved': 'Package location changed; takes effect after restart',
       'reason.self-link': 'This tool changed on disk; restart DSH to load the new code',
-      'self.hint': 'Update this tool from the Plugins page.',
       'self.title': 'This tool',
       'self.mode.link': 'Local Git clone',
       'self.mode.git': 'Git dependency',
       'self.mode.registry': 'npm registry',
       'self.mode.link-nogit': 'Local link (not Git)',
       'self.mode.other': 'Other source',
-      'self.hintLink': 'Local Git clone: fast-forward the worktree in place, then restart DSH. Updates are refused when the worktree is dirty or has local commits.',
-      'self.hintGit': 'This tool is installed as a Git dependency and cannot self-update from this page. Clone it locally, uninstall it, reinstall it via link:, then restart DSH:',
-      'self.hintRegistry': 'This tool is installed from the npm registry. Update it from the Plugins page, or clone it locally and reinstall it via link:.',
-      'self.hintNogit': 'The local link target is not a Git clone; self-update is unavailable.',
-      'self.hintOther': 'This installation type cannot self-update from this page.',
-      'self.codeChangedHint': 'Code on disk changed; restart DSH to load it.',
+      'self.hintGit': 'Git install cannot self-update here; switch to a local clone:',
+      'self.hintRegistry': 'npm install cannot self-update here; update it from the Plugins page.',
+      'self.hintNogit': 'Local link is not a Git clone; cannot self-update.',
+      'self.hintOther': 'This installation cannot self-update here.',
       'self.switchClone': 'git clone <repo> ~/.dsh/plugins/{package}',
-      'self.switchLink': 'Then reinstall as link:~/.dsh/plugins/{package} and restart DSH',
+      'self.switchLink': 'Reinstall as link:~/.dsh/plugins/{package}, then restart DSH',
       'self.pathLabel': 'Local path',
       'self.notice.recovered': 'The previous self-update completed; state was reconciled.',
       'self.notice.interrupted': 'The previous self-update did not finish (local HEAD unchanged).',
@@ -624,7 +612,6 @@ window.__ModuleLoader__.load({
       .gu-page { display: grid; gap: 16px; padding: 4px 2px 8px; color: var(--dsw-alias-label-primary); }
       .gu-head { display: grid; gap: 6px; }
       .gu-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
-      .gu-intro { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--dsw-alias-label-tertiary); }
       .gu-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
       .gu-summary { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
       /* 按钮复制 DSH 原生 Button（Button.module.css）的 .button + .sm 规格与变体。 */
@@ -718,7 +705,6 @@ window.__ModuleLoader__.load({
         box-shadow: inset 0 0 0 var(--dsh-hairline-width, .5px) var(--dsw-alias-border-l3);
       }
       .gu-other-name { font-size: 12.5px; font-weight: 600; }
-      .gu-others .gu-hint { margin: 0; }
     `;
 
     /**
@@ -1065,7 +1051,6 @@ window.__ModuleLoader__.load({
 
       const header = h('header', { key: 'head', className: 'gu-head' }, [
         h('h2', { key: 'title', className: 'gu-title' }, t('page.title')),
-        h('p', { key: 'intro', className: 'gu-intro' }, t('page.intro')),
       ]);
 
       const toolbar = h('div', { key: 'toolbar', className: 'gu-toolbar' }, [
@@ -1122,7 +1107,6 @@ window.__ModuleLoader__.load({
           if (result.application === 'restart-required') {
             banner = h('div', { key: 'banner', className: 'gu-banner warn' }, [
               h('div', { key: 'msg' }, t('result.restart', { target })),
-              h('div', { key: 'hint', className: 'gu-hint' }, t('result.restartHint')),
               h('button', {
                 key: 'reload',
                 type: 'button',
@@ -1214,7 +1198,7 @@ window.__ModuleLoader__.load({
           badges.push(h('span', { key: 'pending', className: 'gu-badge busy', title: restartReasonText(view.pendingRestart.reason, t) }, t('state.pendingRestart')));
         }
         if (view.codeChanged === true) {
-          badges.push(h('span', { key: 'changed', className: 'gu-badge busy', title: t('self.codeChangedHint') }, t('state.codeChanged')));
+          badges.push(h('span', { key: 'changed', className: 'gu-badge busy', title: t('state.codeChanged') }, t('state.codeChanged')));
         }
         const target = targetLabel(view, latest);
         let meta;
@@ -1287,12 +1271,12 @@ window.__ModuleLoader__.load({
         const hintKey = mode === 'git'
           ? 'self.hintGit'
           : (mode === 'registry' ? 'self.hintRegistry' : (mode === 'link-nogit' ? 'self.hintNogit' : 'self.hintOther'));
-        const hintChildren = [isLink ? t('self.hintLink') : t(hintKey)];
-        if (isLink && (view.selfLink?.dirty === true || view.selfLink?.detached === true)) {
-          hintChildren.push(view.selfLink?.dirty === true ? ` ${t('err.dirtyWorktree')}` : ` ${t('err.detachedHead')}`);
-        }
+        const hintChildren = [];
+        if (!isLink) hintChildren.push(t(hintKey));
+        if (isLink && view.selfLink?.dirty === true) hintChildren.push(t('err.dirtyWorktree'));
+        if (isLink && view.selfLink?.detached === true) hintChildren.push(t('err.detachedHead'));
         if (isLink && typeof view.selfLink?.problem === 'string' && view.selfLink.problem !== '') {
-          hintChildren.push(` ${view.selfLink.problem}`);
+          hintChildren.push(view.selfLink.problem);
         }
         const switchLines = mode === 'git'
           ? [
@@ -1310,16 +1294,13 @@ window.__ModuleLoader__.load({
             h('span', { key: 'badges', className: 'gu-badges' }, badges),
           ]),
           h('div', { key: 'meta', className: 'gu-meta' }, meta),
-          h('div', { key: 'hint', className: 'gu-hint' }, hintChildren),
+          hintChildren.length === 0 ? null : h('div', { key: 'hint', className: 'gu-hint' }, hintChildren),
           switchLines.length === 0 ? null : h('div', { key: 'switch' }, switchLines),
           view.notice !== undefined && view.notice !== null
             ? h('div', { key: 'notice', className: 'gu-hint' },
               typeof view.notice.message === 'string' && view.notice.message !== ''
                 ? view.notice.message
                 : t(`self.notice.${String(view.notice.code ?? 'manual-recovery')}`, {}))
-            : null,
-          isLink && view.codeChanged === true && !running
-            ? h('div', { key: 'changed', className: 'gu-hint' }, t('self.codeChangedHint'))
             : null,
           actionsNode,
           rowError === undefined || rowError === null
@@ -1442,7 +1423,6 @@ window.__ModuleLoader__.load({
               }, h(Glyph, { key: 'icon', paths: ICONS.cancel }),
               job.status === 'cancelling' ? t('action.cancelling') : t('action.cancelUpdate'))
               : null,
-            view.self === true ? h('span', { key: 'self', className: 'gu-row-note' }, t('self.hint')) : null,
           ]),
           rowError === undefined || rowError === null
             ? null
@@ -1458,7 +1438,6 @@ window.__ModuleLoader__.load({
       // 未受管理的来源：放在主列表下方，只列名称/版本/来源，不给任何操作。
       const othersSection = others.length === 0 ? null : h('section', { key: 'others', className: 'gu-others' }, [
         h('h3', { key: 'title', className: 'gu-others-title' }, t('others.title')),
-        h('p', { key: 'hint', className: 'gu-hint' }, t('others.hint')),
         h('ul', { key: 'list', className: 'gu-other-list' }, otherRows(others, t, resolveText)),
       ]);
 
