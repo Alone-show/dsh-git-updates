@@ -22,8 +22,13 @@
 #
 # 检查/更新 profile 里 github: / git+https: / git@host: 安装的插件，以及宿主
 # 报告 update:'registry' 的 npm registry 插件（委托宿主 updateBundle）。tarball、
-# link:、以及旧宿主上不能直接更新的 registry 包只在列表下方简单列出
-# （名称/版本/来源），不渲染任何控件。本工具不更新自己。
+# 其他 link:、以及旧宿主上不能直接更新的 registry 包只在列表下方简单列出
+# （名称/版本/来源），不渲染任何控件。
+#
+# 本工具自身不进列表：设置页顶部单独的「本工具」自更新条在它是 link: 本地 Git
+# 克隆时检查上游并原地 git fetch + merge --ff-only（不卸载自己、失败回滚、写
+# self-update.json 供启动对账）；github: / registry 安装时该条只给 clone→link
+# 的切换指引。脚本 scripts/self-rollback.mjs 用于 UI 无法加载时从终端回滚。
 #
 # 可选配置与默认值（写在下面的 config 里覆盖即可）：
 #   probeTimeoutMs: 15000          单次 git ls-remote 超时

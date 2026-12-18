@@ -1,8 +1,10 @@
-# dsh-git-updates 方案文档（0.6.0）
+# dsh-git-updates 方案文档（0.7.0）
 
 > 目标：给「从 GitHub / Git 拉取安装的插件」以及「从 npm registry 安装的插件」补上检查更新与一键更新的能力，入口放在**设置**里。
 > 运行环境：DSH Desktop（`next` 通道，profile=`desktop`，DSH `2.0.28-next`），Linux，Node 22。
-> 文档日期：2026-12-17 · 插件版本：0.6.0（`link:/home/my/Downloads/dsh-git-updates`）
+> 文档日期：2026-12-18 · 插件版本：0.7.0（`link:/home/my/Downloads/dsh-git-updates`）
+>
+> **0.7.0**：设置页顶部新增「本工具」自更新条（不进入更新列表）。本工具以 `link:` 到本地 Git 克隆时可原地 `git fetch` + `git merge --ff-only` 自更新：临时 worktree 校验目标清单与语法、`self-update.json` 崩溃对账、启动记录 `bootHead` 检测磁盘代码变化、失败/取消回滚，以及 UI 打不开时的 `scripts/self-rollback.mjs`。`github:` / registry 安装的自身仍不能页内更新，只给 clone→link 切换指引；安装流程推荐 clone→link。
 >
 > **0.6.0**：主列表新增 **npm registry 安装的 profile 插件**（宿主 `BundleInfo.update === 'registry'`）：检查走宿主 `listVersions`，更新委托宿主 `updateBundle`，只挑可安装的最新版本（跳过预发布/已弃用/不兼容/无 `dsh.bundle`）；状态文件新增 `kind: 'registry'` 记录与 `restartPending.version`。其余来源（link / tarball / 不可直接更新的 registry 包）继续只在下方列出。
 >
@@ -39,18 +41,20 @@ DSH 自带插件管理器**已经**有更新入口（详情页「更新」、`li
 2. 每行可检查更新、可一键更新到上游最新 commit 或 registry 最新版本，保持原「启用状态」不变。
 3. **更新时那一行不能消失**：卸载阶段包会从宿主插件列表里消失，界面必须保留该行并显示进度。
 4. 更新失败/取消自动回滚到原版本，并如实报告失败原因。
-5. 检查/更新 Git 来源依赖和宿主判定可更新的 npm registry 依赖；tarball、`link:` 与旧宿主下不能管理的 registry 包在列表下方简单列出，不给操作。
-6. 不引入新凭据、不新增常驻后台请求（页面打开或点按钮时才探测）。
+5. 检查/更新 Git 来源依赖和宿主判定可更新的 npm registry 依赖；tarball、其他 `link:` 与旧宿主下不能管理的 registry 包在列表下方简单列出，不给操作。
+6. 本工具自身在 `link:` 到本地 Git 克隆时，可在设置页顶部自更新条原地检查并快进自更新；不进入列表。`github:` / registry 安装时只提示 clone→link 切换。
+7. 不引入新凭据、不新增常驻后台请求（页面打开或点按钮时才探测）。
 
 **非目标**
 
-- 不处理 `link:` 到本地克隆的插件（`dsh-kb`、`mdm-ssh`），那是 `git pull` 场景；只列出。
+- 不更新其他 `link:` 到本地克隆的插件（`dsh-kb`、`mdm-ssh` 等），它们只在列表下方列出；本工具自身的 `link:` Git 克隆是唯一例外（页首自更新条）。
+- 不做运行中的「`github:` 安装自动切换为 `link:`」：宿主没有原地替换依赖的 API，卸载自身会带走设置页与路由；改为安装时 clone→link、已装副本按页首指引手动切换。
 - 不检查/更新 tarball 来源，也不更新宿主不认为可直接更新的 registry 包（别名、已装非 semver、兼容性被拒等）；只列出。
 - 不提供版本列表选择器或降级；registry 只更新到当前可安装的最新版本。
 - 不直接调用 `pnpm`（所有包变更委托给宿主 plugin manager）。
 - 不做 GitHub API 调用（免 token、免限流），只用 `git ls-remote`。
 - 不在插件详情页、插件页标签或全局浮层添加任何控件。
-- 不自我更新（见 §9）。
+- 自更新只支持本工具的 `link:` Git 克隆；`github:` / registry 安装不能在页内自更新（见 §7.10、§9）。
 
 ## 3. 关键调研结论
 
@@ -192,7 +196,7 @@ listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/upda
 - `export const inject = ['pluginManager', 'profileContext']`；`profileContext.dir` 是 profile 目录。
 - `apply` 是 async：先 `await service.ready`（启动对账），再注册路由与定时器，页面第一次读到的就是干净状态。
 - 订阅 `plugin-manager/install-log` / `install-state`，把当前 `requestId` 的安装输出写进任务日志。
-- `ownPackage` 从本包 `package.json` 读，用于禁止自我更新。
+- `ownPackage` 从本包 `package.json` 读，用于排除列表/他人列表并识别页首自更新条；非 `link:` 自身的 `update` 仍被拒（`SELF_UPDATE`）。
 - 后台巡检：`backgroundCheckMs > 0` 时才 `setTimeout` + `setInterval` 调 `service.sweep()`；默认 0。
 - `ctx.inject(['connection'], …)` 里注册 `ctx.connection.fetch.register(...)`；没有 connection 就只记日志。
 - 挂载成功后打一行 `[git-updates] 已挂载 /api/dsh-git-updates（profile: …）`。
@@ -229,7 +233,7 @@ listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/upda
 - `check(name, {force})`：缓存 TTL（默认 10 分钟）内直接返回；同一包并发检查共用一个 `Promise`。钉 commit 且没有已知分支时走 `probeRefs` 反查，学到分支后写进状态的 `trackedRef`。
 - `update` 安装时按「锁文件是否 `git+ssh` / 上次探测传输」决定用 SSH 地址，并统一使用 `installSpec`（显式包名）。
 - `update(name, {expectedCommit, targetCommit, force})` 前置校验顺序：
-  1. 自身包 → `SELF_UPDATE`；
+  1. 自身包：`link:` Git 克隆 → 走 `updateSelf`（§7.10）；其它安装方式 → `SELF_UPDATE`；
   2. 必须是受管 Git 依赖（`NOT_MANAGED`）；
   3. 读得到已装 commit（`UNKNOWN_INSTALLED_COMMIT`）；
   4. 客户端上报的 `expectedCommit` 必须与当前一致（`STALE_VIEW`）；
@@ -296,6 +300,17 @@ listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/upda
 
 覆盖方式：profile 的 `cordis.patch.yml` 里同 id 的 `config`（Loader 用同名覆盖整段 config）。
 
+### 7.10 本工具自更新（`lib/link-git.js` + `scripts/self-rollback.mjs`）
+
+- **识别**：`ownPackage` 对应的 bundle `source` 为 `link:<dir>`，目录有 `.git` 且根 `package.json.name === ownPackage` → `mode:'link'`；其他 `link:` 为 `link-nogit`，`github:` 为 `git`，宿主 `update:'registry'` 为 `registry`。`service.selfView()` 返回页首视图；`list()`/`others()` 都排除自身。
+- **检查**：`git -C <dir> ls-remote --exit-code <remote> <ref>`（用工作区已配好的远端与凭据；`remote` 取当前分支跟踪远端，缺省 `origin`；`ref` 取 `trackedRefs[ownPackage]` 否则当前分支）。`installed.commit` 取本地 `HEAD`，状态仍记 `packages[ownPackage]` 的 `kind:'git'` 记录，不升 state schema。
+- **更新**：`checking → fetching → updating → verifying`。`git fetch --no-tags <remote> <ref>` → `FETCH_HEAD` 必须等于客户端确认的 `targetCommit`（否则 `STALE_VIEW`）→ 临时 worktree 展开目标提交校验 `package.json`（包名、`dsh.bundle.patch`）并对 `index.js`/`client.js`/`lib/*.js` 跑 `node --check`（失败 `SELF_BAD_TARGET`，不动 HEAD）→ `git merge-base --is-ancestor HEAD <target>` 必须成立（否则 `NOT_FAST_FORWARD`，本地领先/分叉不覆写）→ 写 `self-update.json`（prepared）→ `git merge --ff-only --no-stat <target>` → 写 swapped → 校验工作区包清单 → 成功后由 service 落 `lastCheck/lastUpdate/restartPending` 并清标记。
+- **回滚**：失败/取消时仅在 `HEAD === target` 且 `status --porcelain --untracked-files=no` 为空时 `git reset --hard <previous>`；否则不覆写，返回 `SELF_RESTORE_FAILED` 并保留标记与手工命令。脏工作区（已跟踪改动）在预检阶段就 `DIRTY_WORKTREE` 拒绝，不 stash、不自动提交。
+- **中断恢复**：启动时 `reconcileSelfMarker()`：`HEAD === to` 且工作区校验通过 → 补记成功（同一 bootId 才补待重启）；`HEAD === from` → 清标记并提示「上次未完成」；其它 → 保留标记并提示 `git -C <dir> reset --hard <from>`。服务创建时记录 `bootHead`，与磁盘 HEAD 不同则页首标「代码已更新，待重启」，覆盖手动 `git pull` 等外部变化。
+- **CLI 兜底**：`scripts/self-rollback.mjs --profile <profile> [--sha <sha>] [--dry-run]` 从 profile 的 `link:` 依赖找克隆目录、从 `state.json.lastUpdate.from.commit` 取旧 commit，确认工作区干净后 `git reset --hard`；不 import 插件模块，供新版本代码异常导致插件无法加载时使用。
+- **参考与取舍**：DSH 官方架构笔记明确「浏览器编排 remove/install」会因连接中断留下未安装插件，且 Git/registry 更新归 Host 所有；godot-ai 自更新用「校验 → 暂存 → 原子切换 → 再校验 → 激活 + 持久化标记 + 备份」；dsh-self-update 用 ff-only、脏工作区拒绝、启动 HEAD 过期检测与 CLI 回滚；Go selfupdate 分 Prepare/Apply。本方案在宿主无 link 更新 API、不能卸载自身的前提下，采用 link 工作区 ff-only，并以临时 worktree 校验、self-update.json 对账、bootHead 检测和 CLI 回滚补齐安全边界；不采用版本目录 + 符号链接切换，因为现有 profile 直接 link 到普通克隆，改动安装布局成本大于收益。
+
+
 ## 8. 界面
 
 ### 8.1 位置与插槽
@@ -331,7 +346,7 @@ listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/upda
 | 失败并回滚 | 红色横幅 + 原因 + 「已回滚到更新前的版本（`<sha>`）」 |
 | 回滚失败 | 红色横幅「该插件当前未安装」；该行保留（`sticky`） |
 | 无法检查 | 琥珀提示 + 失败原因；认证失败额外说明需要本机 git 凭据（工具不会自己索要密码） |
-| 自身 | 「本工具」徽标 + 更新按钮禁用 + 提示到插件页更新 |
+| 自身（页首条） | `link:` Git 克隆：本工具徽标 + 本地路径/分支/已装与上游 commit/提交时间/状态；检查、更新、取消按钮与四步条；脏工作区/分离 HEAD 时更新禁用并说明。`github:` / registry：安装方式徽标 + clone→link 切换指引，无更新按钮 |
 | 粘性行 | 显示快照里的 commit 与任务进度，不因包被卸载而消失 |
 | 关闭设置后重开 | 已完成任务的日志已清空，进度/结论仍在；运行中任务的日志保留 |
 
@@ -363,7 +378,7 @@ listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/upda
 | --- | --- |
 | 路由鉴权 | 走 `ctx.connection.fetch`（与 Web GUI 同一套 cookie/token 鉴权），不自己开裸 HTTP 端口 |
 | 写操作 | 除 `clearLogs` 外必须 `POST` + `application/json` + `confirm:true`；`package` 只能是 `listBundles()` 里真实存在的受管 Git 依赖。`clearLogs` 只丢已完成任务的日志，不需要 package/confirm。 |
-| 自身保护 | `ownPackage` 命中时 `SELF_UPDATE`（409），列表标 `self`，按钮禁用 |
+| 自身保护 | 自身不进 `packages`/`others`；`link:` Git 克隆只走本地 `git fetch/merge --ff-only`，不调用宿主包变更；非 `link:` 自身的 `update` 仍 `SELF_UPDATE`（409）。自更新命令走参数数组、禁交互、限定工作区与路径 |
 | 凭据 | 探测只用本机 git 配置；不读、不写、不转发任何 token；状态文件不含带凭据 URL |
 | 命令注入 | 只调用 `git`，参数数组传参（不拼 shell），ref/URL 来自 profile 声明 |
 | 交互劫持 | 禁 askpass/终端提示，超时杀进程组；sshd/代理卡住不会挂起宿主 |
@@ -371,7 +386,7 @@ listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/upda
 
 ## 10. 测试与验证
 
-### 10.1 单测（`node --test "test/*.test.js"`，117 个全过）
+### 10.1 单测（`node --test "test/*.test.js"`，163 个全过）
 
 | 文件 | 覆盖 |
 | --- | --- |
@@ -385,7 +400,9 @@ listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/upda
 | `test/sticky-service.test.js` | **卸载期间行仍在**、安装日志进入任务、回滚失败保留行、自身保护、四步耗时 |
 | `test/service.test.js` | 非 Git 过滤（`others`）、检查落状态与上游提交时间、探测失败、更新全流程、并发、取消 |
 | `test/route.test.js` | GET/POST/job、confirm 校验、content-type、413、405、错误码（含 `SELF_UPDATE`）、`clearLogs` 免 package |
-| `test/client.test.js` | 格式化、汇总、步骤条、阶段判断、字典同步/占位符、`mergeViews`、compare 链接、名称跳转、日志清理调度 |
+| `test/client.test.js` | 格式化、汇总、步骤条（含自定义自更新步骤）、阶段判断、字典同步/占位符、`mergeViews`、compare 链接、名称跳转、日志清理调度、自身行能力/错误码 |
+| `test/link-git.test.js` | 本地 link 克隆识别、脏工作区/分离 HEAD、远端探测、临时 worktree 目标校验、快进成功、STALE_VIEW、非快进、坏目标、校验失败/取消回滚、脏工作区不覆写、`self-rollback.mjs` |
+| `test/self-service.test.js` | 页首 self 视图、检查/更新全程不调用宿主 `removeBundle`/`installBundle`、脏工作区拒绝、自更新取消不调 `cancelInstall`、启动标记对账（完成/未完成/异常） |
 
 ### 10.2 真机验证（本 profile）
 
@@ -414,7 +431,7 @@ listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/upda
 5. **默认钉 commit 会改写依赖声明**；想要分支跟随需 `pinCommits: false`（代价是回滚不精确）。
 6. **上游「落后 vs 回退」分不清**：`git ls-remote` 不带历史，只判断「不同」，页面用中立措辞并给 compare 链接。
 7. **私有仓库依赖本机凭据**：HTTPS token 或 SSH key，二者皆无时只能报「无法检查」。
-8. **不自我更新**：本工具若以 Git 来源出现，只提示到插件页更新，否则卸载自身会让设置页与路由一起消失。
+8. **自更新只在 `link:` Git 克隆可用**：`github:` / registry 安装的自身不能在页内更新（宿主无原地替换依赖 API，卸载自身会让设置页与路由一起消失），页首只给 clone→link 指引。自更新只做严格快进：脏工作区、分离 HEAD、本地领先/分叉都拒绝；快进后必须重启 DSH，先重启再刷新页面；`node --check` 不等于运行时兼容性。中断由 `self-update.json` 对账，UI 无法加载时用 `scripts/self-rollback.mjs`。
 9. **并行更新的排队**：宿主用 profile 写锁把真正的 pnpm/卸载/安装串行执行，并行只保证各行进度与回滚互不阻塞；同时更新很多插件时后面的任务会等在锁上。
 10. **钉 commit 后可能丢失分支**：已装 commit 不再等于任何分支尖端时无法自动反查，需要 `trackedRefs` 显式指定；否则退回按远端 HEAD 判断（可能把仓库默认分支误当成插件分支）。
 11. **pnpm 别名限制**：Git 依赖一律用「包名@地址」显式安装；其它工具若直接 `pnpm add github:owner/repo#sha` 仍可能触发 pnpm 11 的 alias 报错。
@@ -425,7 +442,8 @@ listBundles() → bundle.update === 'registry' 且 manager 有 listVersions/upda
 - 批量更新：在列表页顺序更新多个插件，结束时汇总。
 - 更新摘要：读 `git log`/CHANGELOG（`git fetch --depth`）展示变更条目。
 - 一键回滚：把 `lastUpdate.from` 里的旧 commit 变成「回滚到 `<sha>`」按钮。
-- 支持 `link:` 本地克隆：检测 git 仓库、`status -sb`、`pull --ff-only`，脏工作区拒绝。
+- 其它 `link:` 本地克隆的页内更新（目前只支持本工具自身，其它 link 插件仍只列出）。
+- 自更新前读目标提交的 CHANGELOG / 变更摘要（目前只显示 commit）。
 - 视觉回归：接入浏览器自动化后对设置页截图比对。
 
 ## 13. 附录
@@ -446,21 +464,24 @@ dsh-git-updates/
 ├── lib/sticky.js          # 实时行 + 任务快照 → 卸载期间行不消失
 ├── lib/service.js         # 视图/检查/更新/任务/取消
 ├── lib/update.js          # remove→install→verify→restore
-├── lib/jobs.js            # 四步任务、耗时、日志
+├── lib/link-git.js        # 本工具 link: Git 克隆自更新（检查/暂存校验/快进/回滚/标记）
+├── lib/jobs.js            # 可变步骤任务、耗时、日志
 ├── lib/state.js           # .git-updates/state.json
 ├── lib/route.js           # HTTP 外壳与错误映射
+├── scripts/self-rollback.mjs  # UI 打不开时的 CLI 回滚兜底
 ├── locale/{zh,en}.json    # meta.title / meta.description
 ├── docs/DETAIL.md         # 插件详情页文档
 ├── docs/DESIGN.md         # 本文档
 ├── icon.svg
-└── test/*.test.js         # 117 个单测
+└── test/*.test.js         # 163 个单测
 ```
 
 ### B. 安装与观察
 
 ```sh
-# 安装（本地开发用 link:）
-plugin_manager install_bundle  target="link:/home/my/Downloads/dsh-git-updates"
+# 安装（推荐 clone 到固定目录后以 link: 装入；本地开发可直接 link 到克隆）
+git clone https://github.com/Alone-show/dsh-git-updates.git ~/.dsh/plugins/dsh-git-updates
+plugin_manager install_bundle  target="link:~/.dsh/plugins/dsh-git-updates"
 
 # 观察运行
 grep -h "git-updates" ~/.dsh/logs/*.jsonl | tail

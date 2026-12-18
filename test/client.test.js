@@ -416,3 +416,52 @@ test('registry dictionary keys and unknown-version error are present in both loc
   const t = (key, params) => (zh[key] === undefined ? key : client.__test.interpolate(zh[key], params))
   assert.equal(client.__test.errorText('UNKNOWN_INSTALLED_VERSION', 'x', t), zh['err.unknownVersion'])
 })
+
+test('stepRows follows a custom self-update step sequence', () => {
+  const t = key => ({
+    'step.checking': '检查上游',
+    'step.fetching': '拉取上游',
+    'step.updating': '快进更新本地分支',
+    'step.verifying': '校验更新结果',
+  }[key] ?? key)
+  const rows = client.__test.stepRows({
+    status: 'running',
+    steps: [
+      { step: 'checking', status: 'done', durationMs: 1200 },
+      { step: 'fetching', status: 'running' },
+      { step: 'updating', status: 'pending' },
+      { step: 'verifying', status: 'pending' },
+    ],
+  }, t)
+  assert.deepEqual(Array.from(rows, row => row.step), ['checking', 'fetching', 'updating', 'verifying'])
+  assert.deepEqual(Array.from(rows, row => row.label), ['检查上游', '拉取上游', '快进更新本地分支', '校验更新结果'])
+  assert.equal(rows[0].duration, '1.2s')
+  assert.equal(rows[0].status, 'done')
+  assert.equal(rows[1].status, 'running')
+
+  // 老任务没有 steps 数组时仍回退到默认四步。
+  const fallback = client.__test.stepRows({ status: 'done' }, t)
+  assert.deepEqual(Array.from(fallback, row => row.step), ['checking', 'removing', 'installing', 'verifying'])
+})
+
+test('rowActions allows a link self row and blocks dirty or non-link self rows', () => {
+  const base = {
+    package: 'dsh-git-updates', self: true, mode: 'link', kind: 'git',
+    installed: { commit: 'a'.repeat(40) }, check: { state: 'behind', latest: 'b'.repeat(40) },
+    selfLink: { dirty: false, detached: false },
+  }
+  assert.equal(client.__test.rowActions(base).canUpdate, true)
+  assert.equal(client.__test.rowActions({ ...base, selfLink: { dirty: true, detached: false } }).canUpdate, false)
+  assert.equal(client.__test.rowActions({ ...base, selfLink: { dirty: false, detached: true } }).canUpdate, false)
+  assert.equal(client.__test.rowActions({ ...base, mode: 'git', selfLink: undefined }).canUpdate, false)
+  assert.equal(client.__test.rowActions({ ...base, check: { state: 'current', latest: 'a'.repeat(40) } }).canUpdate, false)
+})
+
+test('errorText covers the self-update error codes', () => {
+  const { zh } = client.__test.dicts
+  const t = (key, params) => (zh[key] === undefined ? key : client.__test.interpolate(zh[key], params))
+  for (const code of ['DIRTY_WORKTREE', 'DETACHED_HEAD', 'NO_SELF_REMOTE', 'NOT_FAST_FORWARD', 'SELF_BAD_TARGET', 'SELF_FETCH_FAILED', 'SELF_VERIFY_FAILED', 'SELF_RESTORE_FAILED']) {
+    assert.notEqual(client.__test.errorText(code, 'raw message', t), 'raw message', code)
+  }
+  assert.equal(client.__test.errorText('SELF_UPDATE', 'x', t), zh['err.selfUpdate'])
+})

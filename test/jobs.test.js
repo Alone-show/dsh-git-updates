@@ -190,3 +190,18 @@ test('advance moves a job through the host update steps and logs them', async ()
   const done = await settled(runner, job.id)
   assert.equal(done.status, 'done')
 })
+
+test('a job can use a custom step sequence and mark itself non-host-managed', async () => {
+  const runner = new JobRunner()
+  const job = runner.start('self', async ({ onStep }) => {
+    onStep('fetching', '正在拉取')
+    onStep('updating', '正在快进')
+    onStep('verifying', '正在校验')
+    return { verified: true, application: 'restart-required' }
+  }, { steps: ['checking', 'fetching', 'updating', 'verifying'], hostManaged: false })
+  assert.equal(job.hostManaged, false)
+  assert.deepEqual(job.steps.map(step => step.step), ['checking', 'fetching', 'updating', 'verifying'])
+  const done = await settled(runner, job.id)
+  assert.equal(done.status, 'done')
+  assert.deepEqual(done.steps.map(step => step.status), ['done', 'done', 'done', 'done'])
+})

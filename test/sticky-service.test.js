@@ -187,7 +187,7 @@ test('a failed rollback keeps the row with an explicit not-installed state', asy
   }
 })
 
-test('this tool refuses to update itself and marks its own row', async () => {
+test('this tool stays out of the list and refuses to self-update when installed as Git', async () => {
   const dir = await makeProfile()
   try {
     const manager = fakeManager(dir)
@@ -196,7 +196,10 @@ test('this tool refuses to update itself and marks its own row', async () => {
     })
     await service.ready
     const rows = await service.list()
-    assert.equal(rows[0].self, true)
+    assert.equal(rows.some(row => row.package === 'pkg'), false)
+    const self = await service.selfView()
+    assert.equal(self.package, 'pkg')
+    assert.equal(self.mode, 'git')
     await assert.rejects(
       () => service.update('pkg', { expectedCommit: OLD, targetCommit: NEW }),
       error => error.code === 'SELF_UPDATE',

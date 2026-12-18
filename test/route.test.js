@@ -189,3 +189,73 @@ test('a self update refusal maps to 409', async () => {
   assert.equal(response.status, 409)
   assert.equal((await response.json()).error.code, 'SELF_UPDATE')
 })
+
+test('GET includes the self view and self check/update use the same routes', async () => {
+  const self = {
+    package: 'dsh-git-updates', self: true, mode: 'link',
+    installed: { version: '1.2.0', commit: 'a'.repeat(40) },
+    check: { state: 'behind', latest: 'b'.repeat(40) },
+  }
+  let service
+  service = fakeService({
+    selfView: async () => ({ ...self }),
+    check: async (name, options) => {
+      service.calls.push(['check', name, options])
+      return { ...self, check: { state: 'current', latest: 'b'.repeat(40) } }
+    },
+    update: async (name, options) => {
+      service.calls.push(['update', name, options])
+      return { jobId: 'job-self', package: name, targetCommit: 'b'.repeat(40) }
+    },
+  })
+  const route = createRoute(service, config)
+  const list = await route.fetch(new Request(`http://localhost${ROUTE_PATH}`))
+  const listBody = await list.json()
+  assert.equal(listBody.self.package, 'dsh-git-updates')
+  assert.equal(listBody.self.mode, 'link')
+  assert.equal(listBody.packages.some(view => view.package === 'dsh-git-updates'), false)
+
+  const checked = await route.fetch(post({ action: 'check', package: 'dsh-git-updates' }))
+  assert.equal(checked.status, 200)
+  assert.equal((await checked.json()).package.check.state, 'current')
+  assert.deepEqual(service.calls.at(-1), ['check', 'dsh-git-updates', { force: false }])
+
+  const updated = await route.fetch(post({
+    action: 'update', package: 'dsh-git-updates', confirm: true,
+    expectedCommit: 'a'.repeat(40), targetCommit: 'b'.repeat(40),
+  }))
+  assert.equal(updated.status, 200)
+  assert.equal((await updated.json()).jobId, 'job-self')
+  assert.deepEqual(service.calls.at(-1), ['update', 'dsh-git-updates', {
+    expectedCommit: 'a'.repeat(40), targetCommit: 'b'.repeat(40),
+    expectedVersion: undefined, targetVersion: undefined, force: false,
+  }])
+})
+
+test('self-update error codes map to expected HTTP statuses', async () => {
+  for (const [code, status] of [
+    ['DIRTY_WORKTREE', 409],
+    ['DETACHED_HEAD', 409],
+    ['NO_SELF_REMOTE', 409],
+    ['NOT_FAST_FORWARD', 409],
+    ['SELF_BAD_TARGET', 409],
+    ['SELF_FETCH_FAILED', 502],
+    ['SELF_VERIFY_FAILED', 409],
+    ['SELF_RESTORE_FAILED', 500],
+  ]) {
+    const service = fakeService({
+      update: async () => {
+        const error = new Error(`boom ${code}`)
+        error.code = code
+        throw error
+      },
+    })
+    const route = createRoute(service, config)
+    const response = await route.fetch(post({
+      action: 'update', package: 'pkg', confirm: true,
+      expectedCommit: 'a'.repeat(40), targetCommit: 'b'.repeat(40),
+    }))
+    assert.equal(response.status, status, code)
+    assert.equal((await response.json()).error.code, code)
+  }
+})

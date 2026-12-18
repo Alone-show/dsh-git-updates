@@ -1,6 +1,6 @@
 {
   "name": "dsh-git-updates",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "DSH 插件：在设置页「插件更新」里检查并更新从 GitHub / Git 安装的插件和从 npm registry 安装的插件——显示已装版本与上游最新 commit / 版本，更新过程可见进度，卸载期间保留该行，失败自动回滚。",
@@ -27,6 +27,7 @@
     "lib/**/*.js",
     "cordis.patch.yml",
     "locale/*.json",
+    "scripts/self-rollback.mjs",
     "docs/DETAIL.md",
     "icon.svg",
     "README.md"

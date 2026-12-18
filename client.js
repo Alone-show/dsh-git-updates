@@ -87,6 +87,7 @@ window.__ModuleLoader__.load({
       'state.pendingRestart': '待重启',
       'state.missing': '未安装',
       'state.self': '本工具',
+      'state.codeChanged': '代码已更新，待重启',
       'state.busy': '更新中',
       'state.noCommit': 'commit 未知',
       'state.pinned': '已钉 commit',
@@ -108,6 +109,8 @@ window.__ModuleLoader__.load({
       'step.removing': '卸载原版本',
       'step.installing': '安装目标版本',
       'step.verifying': '校验安装结果',
+      'step.fetching': '拉取上游',
+      'step.updating': '快进更新本地分支',
       'step.pending': '待执行',
       'step.running': '运行中',
       'step.done': '已完成',
@@ -131,7 +134,18 @@ window.__ModuleLoader__.load({
       'err.alreadyLatest': '已经是最新版本',
       'err.checkFailed': '检查上游失败',
       'err.jobRunning': '另一个更新正在进行',
-      'err.selfUpdate': '不能在自身页面更新本工具，请到插件页处理',
+      'err.selfUpdate': '当前安装方式不能在本页自更新本工具，请按页首提示切换为本地 link 克隆，或到插件页处理',
+      'err.dirtyWorktree': '工作区有未提交的改动，不能自更新（请先提交或清理）',
+      'err.detachedHead': '当前处于分离 HEAD，无法确定跟踪分支',
+      'err.noSelfRemote': '本地克隆没有配置远端（origin）',
+      'err.notFastForward': '本地分支有未推送提交或已分叉，不能快进更新',
+      'err.selfBadTarget': '目标提交校验未通过',
+      'err.selfFetchFailed': '拉取上游失败',
+      'err.selfVerifyFailed': '更新结果校验未通过',
+      'err.selfRestoreFailed': '回滚失败；请按页首提示手工恢复',
+      'err.selfMergeFailed': '快进合并失败',
+      'err.selfNotReady': '本地克隆当前不可更新',
+      'err.selfMarkerFailed': '写自更新标记失败',
       'err.noCommit': '读不到已安装的 commit',
       'err.auth': '没有通过仓库认证（需要本机 git 凭据）',
       'err.timeout': '探测上游超时',
@@ -141,7 +155,26 @@ window.__ModuleLoader__.load({
       'reason.host-module': '宿主模块需要重启才能换新',
       'reason.module-comparison': '模块内容变化，重启后加载',
       'reason.package-moved': '包位置变化，重启后生效',
+      'reason.self-link': '本工具文件已在磁盘更新，需重启 DSH 加载新代码',
       'self.hint': '本工具自身的更新请到插件页执行。',
+      'self.title': '本工具',
+      'self.mode.link': '本地 Git 克隆',
+      'self.mode.git': 'Git 依赖',
+      'self.mode.registry': 'npm registry',
+      'self.mode.link-nogit': '本地链接（非 Git）',
+      'self.mode.other': '其他来源',
+      'self.hintLink': '本地 Git 克隆：原地快进更新工作区，重启 DSH 后生效；有未提交改动或本地提交时不会更新。',
+      'self.hintGit': '本工具当前以 Git 依赖安装，不能在本页自更新。请 clone 到本地，再卸载后改用 link: 安装并重启 DSH：',
+      'self.hintRegistry': '本工具当前以 npm registry 依赖安装，请到插件页更新，或 clone 到本地后以 link: 重装。',
+      'self.hintNogit': '本工具的本地链接不是 Git 克隆，无法自更新。',
+      'self.hintOther': '当前安装方式不能在本页自更新。',
+      'self.codeChangedHint': '磁盘上的代码已经更新，重启 DSH 后生效。',
+      'self.switchClone': 'git clone <仓库地址> ~/.dsh/plugins/{package}',
+      'self.switchLink': '再以 link:~/.dsh/plugins/{package} 重新安装并重启 DSH',
+      'self.pathLabel': '本地路径',
+      'self.notice.recovered': '上次自更新已完成，已补记状态。',
+      'self.notice.interrupted': '上次自更新未完成（本地 HEAD 没有变化）。',
+      'self.notice.manual-recovery': '上次自更新中断，工作区状态异常；请检查后手工恢复。',
       'update.otherRunning': '另一个更新正在进行，稍后再试。',
       'meta.version': '版本 {version}',
     };
@@ -182,6 +215,7 @@ window.__ModuleLoader__.load({
       'state.pendingRestart': 'Restart pending',
       'state.missing': 'Not installed',
       'state.self': 'This tool',
+      'state.codeChanged': 'Code updated, restart pending',
       'state.busy': 'Updating',
       'state.noCommit': 'Commit unknown',
       'state.pinned': 'Pinned commit',
@@ -203,6 +237,8 @@ window.__ModuleLoader__.load({
       'step.removing': 'Uninstall current',
       'step.installing': 'Install target',
       'step.verifying': 'Verify install',
+      'step.fetching': 'Fetch upstream',
+      'step.updating': 'Fast-forward local branch',
       'step.pending': 'Pending',
       'step.running': 'Running',
       'step.done': 'Done',
@@ -226,7 +262,18 @@ window.__ModuleLoader__.load({
       'err.alreadyLatest': 'Already at the latest version',
       'err.checkFailed': 'Checking upstream failed',
       'err.jobRunning': 'Another update is already running',
-      'err.selfUpdate': 'This tool cannot update itself here; use the Plugins page',
+      'err.selfUpdate': 'This installation cannot self-update here; follow the top hint to switch to a local link clone, or use the Plugins page',
+      'err.dirtyWorktree': 'The worktree has uncommitted changes; commit or clean them first',
+      'err.detachedHead': 'Detached HEAD; cannot determine the tracked branch',
+      'err.noSelfRemote': 'The local clone has no remote (origin)',
+      'err.notFastForward': 'The local branch has unpushed commits or has diverged; cannot fast-forward',
+      'err.selfBadTarget': 'Target commit failed verification',
+      'err.selfFetchFailed': 'Failed to fetch upstream',
+      'err.selfVerifyFailed': 'Update result failed verification',
+      'err.selfRestoreFailed': 'Rollback failed; recover manually as shown at the top',
+      'err.selfMergeFailed': 'Fast-forward merge failed',
+      'err.selfNotReady': 'The local clone is not ready to update',
+      'err.selfMarkerFailed': 'Failed to write the self-update marker',
       'err.noCommit': 'The installed commit cannot be read',
       'err.auth': 'Repository authentication failed (local git credentials required)',
       'err.timeout': 'Timed out probing upstream',
@@ -236,7 +283,26 @@ window.__ModuleLoader__.load({
       'reason.host-module': 'Host modules need a restart',
       'reason.module-comparison': 'Module content changed; loads after restart',
       'reason.package-moved': 'Package location changed; takes effect after restart',
+      'reason.self-link': 'This tool changed on disk; restart DSH to load the new code',
       'self.hint': 'Update this tool from the Plugins page.',
+      'self.title': 'This tool',
+      'self.mode.link': 'Local Git clone',
+      'self.mode.git': 'Git dependency',
+      'self.mode.registry': 'npm registry',
+      'self.mode.link-nogit': 'Local link (not Git)',
+      'self.mode.other': 'Other source',
+      'self.hintLink': 'Local Git clone: fast-forward the worktree in place, then restart DSH. Updates are refused when the worktree is dirty or has local commits.',
+      'self.hintGit': 'This tool is installed as a Git dependency and cannot self-update from this page. Clone it locally, uninstall it, reinstall it via link:, then restart DSH:',
+      'self.hintRegistry': 'This tool is installed from the npm registry. Update it from the Plugins page, or clone it locally and reinstall it via link:.',
+      'self.hintNogit': 'The local link target is not a Git clone; self-update is unavailable.',
+      'self.hintOther': 'This installation type cannot self-update from this page.',
+      'self.codeChangedHint': 'Code on disk changed; restart DSH to load it.',
+      'self.switchClone': 'git clone <repo> ~/.dsh/plugins/{package}',
+      'self.switchLink': 'Then reinstall as link:~/.dsh/plugins/{package} and restart DSH',
+      'self.pathLabel': 'Local path',
+      'self.notice.recovered': 'The previous self-update completed; state was reconciled.',
+      'self.notice.interrupted': 'The previous self-update did not finish (local HEAD unchanged).',
+      'self.notice.manual-recovery': 'The previous self-update was interrupted; inspect the worktree and recover manually.',
       'update.otherRunning': 'Another update is running; try again later.',
       'meta.version': 'Version {version}',
     };
@@ -346,7 +412,10 @@ window.__ModuleLoader__.load({
       const installed = view?.kind === 'registry' ? view?.installed?.version : view?.installed?.commit;
       return {
         canCheck: !checking && !running && !missing,
-        canUpdate: !checking && !running && !missing && view?.self !== true
+        canUpdate: !checking && !running && !missing
+          && (view?.self !== true || view?.mode === 'link')
+          && view?.selfLink?.dirty !== true
+          && view?.selfLink?.detached !== true
           && view?.check?.state === 'behind'
           && typeof installed === 'string',
         canCancel: running,
@@ -361,7 +430,10 @@ window.__ModuleLoader__.load({
      */
     function stepRows(job, t) {
       const steps = Array.isArray(job?.steps) ? job.steps : [];
-      return STEP_SEQUENCE.map(step => {
+      const sequence = steps.length > 0
+        ? steps.map(item => item?.step).filter(step => typeof step === 'string' && step !== '')
+        : STEP_SEQUENCE;
+      return (sequence.length > 0 ? sequence : STEP_SEQUENCE).map(step => {
         const found = steps.find(item => item.step === step);
         const status = found?.status ?? (job?.status === 'done' ? 'done' : 'pending');
         return {
@@ -401,6 +473,7 @@ window.__ModuleLoader__.load({
         'host-module': 'reason.host-module',
         'module-comparison': 'reason.module-comparison',
         'package-moved': 'reason.package-moved',
+        'self-link': 'reason.self-link',
       };
       const key = keys[code];
       return key === undefined ? '' : t(key, {});
@@ -413,7 +486,9 @@ window.__ModuleLoader__.load({
      * @returns {string} 文本。
      */
     function busyLabel(job, t) {
-      if (job !== null && job !== undefined && STEP_SEQUENCE.includes(job.step)) {
+      const known = Array.isArray(job?.steps) ? job.steps.map(item => item?.step) : [];
+      if (job !== null && job !== undefined && typeof job.step === 'string'
+        && (STEP_SEQUENCE.includes(job.step) || known.includes(job.step))) {
         return t('action.busyStep', { step: t(`step.${job.step}`) });
       }
       return t('action.busy');
@@ -436,6 +511,17 @@ window.__ModuleLoader__.load({
         CHECK_FAILED: 'err.checkFailed',
         JOB_RUNNING: 'err.jobRunning',
         SELF_UPDATE: 'err.selfUpdate',
+        DIRTY_WORKTREE: 'err.dirtyWorktree',
+        DETACHED_HEAD: 'err.detachedHead',
+        NO_SELF_REMOTE: 'err.noSelfRemote',
+        NOT_FAST_FORWARD: 'err.notFastForward',
+        SELF_BAD_TARGET: 'err.selfBadTarget',
+        SELF_FETCH_FAILED: 'err.selfFetchFailed',
+        SELF_VERIFY_FAILED: 'err.selfVerifyFailed',
+        SELF_RESTORE_FAILED: 'err.selfRestoreFailed',
+        SELF_MERGE_FAILED: 'err.selfMergeFailed',
+        SELF_NOT_READY: 'err.selfNotReady',
+        SELF_MARKER_FAILED: 'err.selfMarkerFailed',
         'no-commit': 'err.noCommit',
         auth: 'err.auth',
         timeout: 'err.timeout',
@@ -737,6 +823,7 @@ window.__ModuleLoader__.load({
       const [views, setViews] = useState([]);
       const [others, setOthers] = useState([]);
       const [activeJobs, setActiveJobs] = useState([]);
+      const [selfView, setSelfView] = useState(null);
       const [error, setError] = useState(null);
       const [checking, setChecking] = useState({});
       const [armed, setArmed] = useState(null);
@@ -760,6 +847,7 @@ window.__ModuleLoader__.load({
           setViews(previous => mergeViews(previous, incoming, Date.now()));
           setOthers(Array.isArray(data.others) ? data.others : []);
           setActiveJobs(Array.isArray(data.activeJobs) ? data.activeJobs : []);
+          setSelfView(data.self !== undefined && data.self !== null ? data.self : null);
           setPhase('ready');
           setError(null);
           return data;
@@ -795,7 +883,13 @@ window.__ModuleLoader__.load({
               const data = await request('POST', { action: 'check', package: name, force });
               if (mounted.current === true && data?.package?.package !== undefined) {
                 const checked = data.package;
-                if (checked.applicable !== false) {
+                if (checked.self === true) {
+                  setSelfView(previous => (
+                    previous === null || previous?.package === checked.package
+                      ? { ...checked, job: checked.job ?? previous?.job, __seenAt: Date.now() }
+                      : previous
+                  ));
+                } else if (checked.applicable !== false) {
                   setViews(previous => previous.map(view => (
                     view.package === checked.package
                       ? { ...checked, job: view.job, __seenAt: Date.now() }
@@ -832,7 +926,12 @@ window.__ModuleLoader__.load({
         const stale = rows
           .filter(view => view?.check === undefined || view.check.at === null || view.check.stale === true)
           .map(view => view.package);
-        if (stale.length > 0) await checkRows(stale, false);
+        const self = data?.self;
+        if (self?.mode === 'link'
+          && (self.check === undefined || self.check.at === null || self.check.stale === true)) {
+          stale.unshift(self.package);
+        }
+        if (stale.length > 0) await checkRows([...new Set(stale)], false);
         await refresh();
       };
 
@@ -931,6 +1030,9 @@ window.__ModuleLoader__.load({
             setViews(previous => previous.map(row => (
               row.package === view.package ? { ...row, job: data.job } : row
             )));
+            setSelfView(previous => (
+              previous?.package === view.package ? { ...previous, job: data.job } : previous
+            ));
           }
           await refresh();
         } catch (caught) {
@@ -1076,6 +1178,154 @@ window.__ModuleLoader__.load({
               'data-level': entry.level ?? 'info',
             }, `${formatClock(entry.at)} ${entry.message}`))),
           ]),
+        ]);
+      };
+
+      /**
+       * 页首「本工具」自更新条：link 克隆可原地检查/更新；其它安装方式只给切换指引。
+       * 本工具不进入下方更新列表。
+       * @returns {any} React 节点或 null。
+       */
+      const renderSelf = () => {
+        const view = selfView;
+        if (view === null || view === undefined) return null;
+        const mode = typeof view.mode === 'string' ? view.mode : 'other';
+        const isLink = mode === 'link';
+        const job = view.job;
+        const running = job?.status === 'running' || job?.status === 'cancelling';
+        const checkingRow = checking[view.package] === true;
+        const rowError = rowErrors[view.package];
+        const check = view.check ?? {};
+        const installed = view.installed?.commit ?? view.installed?.version;
+        const latest = check.latest;
+        const behind = isLink && check.state === 'behind' && typeof latest === 'string';
+        const unknown = check.state === 'unknown';
+        const compare = isLink ? compareHref(view) : undefined;
+        const isArmed = armed !== null && armed.package === view.package && armed.target === latest;
+        const actions = rowActions(view, { checking: checkingRow });
+        const badges = [h('span', { key: 'self', className: 'gu-badge' }, t('state.self'))];
+        if (!isLink) badges.push(h('span', { key: 'mode', className: 'gu-badge' }, t(`self.mode.${mode}`, {})));
+        if (running) badges.push(h('span', { key: 'busy', className: 'gu-badge busy' }, t('state.busy')));
+        else if (checkingRow) badges.push(h('span', { key: 'checking', className: 'gu-badge' }, t('state.checking')));
+        else if (unknown) badges.push(h('span', { key: 'unknown', className: 'gu-badge error', title: check.error?.message ?? '' }, t('state.unknown')));
+        else if (behind) badges.push(h('span', { key: 'behind', className: 'gu-badge behind' }, t('state.behind')));
+        else if (check.state === 'current') badges.push(h('span', { key: 'current', className: 'gu-badge current' }, t('state.current')));
+        if (view.pendingRestart !== undefined && view.pendingRestart !== null) {
+          badges.push(h('span', { key: 'pending', className: 'gu-badge busy', title: restartReasonText(view.pendingRestart.reason, t) }, t('state.pendingRestart')));
+        }
+        if (view.codeChanged === true) {
+          badges.push(h('span', { key: 'changed', className: 'gu-badge busy', title: t('self.codeChangedHint') }, t('state.codeChanged')));
+        }
+        const target = targetLabel(view, latest);
+        let meta;
+        if (isLink) {
+          meta = [
+            h('span', { key: 'repo' }, `${t('section.repository')}: ${String(view.repository ?? view.source ?? '')}`),
+            typeof view.selfLink?.path === 'string' && view.selfLink.path !== ''
+              ? h('span', { key: 'path' }, [t('self.pathLabel'), ': ', h('code', { key: 'p', title: view.selfLink.path }, view.selfLink.path)])
+              : null,
+            h('span', { key: 'ref' }, view.selfLink?.detached === true
+              ? 'detached HEAD'
+              : t('state.branch', { ref: String(view.ref ?? view.selfLink?.branch ?? 'HEAD') })),
+            h('span', { key: 'installed' }, [
+              `${t('section.installed')} `,
+              h('code', { key: 'sha', title: String(view.installed?.commit ?? '') }, short(view.installed?.commit)),
+            ]),
+            h('span', { key: 'latest' }, [
+              `${t('section.latest')} `,
+              h('code', { key: 'sha', title: String(latest ?? '') }, short(latest)),
+            ]),
+            compare === undefined
+              ? null
+              : h('a', { key: 'compare', className: 'gu-link', href: compare, target: '_blank', rel: 'noreferrer noopener' }, t('section.compare')),
+            h('span', { key: 'latestAt' }, `${t('section.latestCommit')}: ${formatDate(check.latestAt)}`),
+          ].filter(Boolean);
+        } else {
+          meta = [
+            typeof view.source === 'string' && view.source !== ''
+              ? h('span', { key: 'source' }, `${t('section.source')}: ${view.source}`)
+              : null,
+            typeof view.problem === 'string' && view.problem !== ''
+              ? h('span', { key: 'problem', className: 'gu-hint' }, view.problem)
+              : null,
+          ].filter(Boolean);
+        }
+        const actionsNode = isLink
+          ? h('div', { key: 'actions', className: 'gu-row-actions' }, [
+            h('button', {
+              key: 'check',
+              type: 'button',
+              className: 'gu-btn gu-outline',
+              disabled: !actions.canCheck || phase !== 'ready',
+              onClick: () => { void checkRows([view.package], true); },
+            }, h(Glyph, { key: 'icon', paths: ICONS.refresh }), checkingRow ? t('action.checking') : t('action.check')),
+            behind && !running
+              ? h('button', {
+                key: 'update',
+                type: 'button',
+                className: isArmed ? 'gu-btn gu-outline gu-armed' : 'gu-btn gu-primary',
+                disabled: !actions.canUpdate || phase !== 'ready',
+                title: view.selfLink?.dirty === true
+                  ? t('err.dirtyWorktree')
+                  : (view.selfLink?.detached === true ? t('err.detachedHead') : (isArmed ? t('action.confirmHint') : t('action.updateTo', { target }))),
+                onClick: () => armOrUpdate(view),
+              }, h(Glyph, { key: 'icon', paths: isArmed ? ICONS.warn : ICONS.refresh }),
+              isArmed ? t('action.confirm', { target }) : t('action.updateTo', { target }))
+              : null,
+            running
+              ? h('button', {
+                key: 'cancel',
+                type: 'button',
+                className: 'gu-btn gu-outline',
+                disabled: job.status === 'cancelling',
+                onClick: () => { void cancelUpdate(job); },
+              }, h(Glyph, { key: 'icon', paths: ICONS.cancel }),
+              job.status === 'cancelling' ? t('action.cancelling') : t('action.cancelUpdate'))
+              : null,
+          ])
+          : null;
+        const hintKey = mode === 'git'
+          ? 'self.hintGit'
+          : (mode === 'registry' ? 'self.hintRegistry' : (mode === 'link-nogit' ? 'self.hintNogit' : 'self.hintOther'));
+        const hintChildren = [isLink ? t('self.hintLink') : t(hintKey)];
+        if (isLink && (view.selfLink?.dirty === true || view.selfLink?.detached === true)) {
+          hintChildren.push(view.selfLink?.dirty === true ? ` ${t('err.dirtyWorktree')}` : ` ${t('err.detachedHead')}`);
+        }
+        if (isLink && typeof view.selfLink?.problem === 'string' && view.selfLink.problem !== '') {
+          hintChildren.push(` ${view.selfLink.problem}`);
+        }
+        const switchLines = mode === 'git'
+          ? [
+            h('code', { key: 'clone', style: { display: 'block', marginTop: '4px' } }, interpolate(t('self.switchClone'), { package: view.package })),
+            h('div', { key: 'link', className: 'gu-hint' }, interpolate(t('self.switchLink'), { package: view.package })),
+          ]
+          : [];
+        return h('section', { key: 'self', className: 'gu-row gu-self' }, [
+          h('div', { key: 'head', className: 'gu-row-head' }, [
+            h('span', { key: 'name', className: 'gu-name' }, t('self.title')),
+            h('span', { key: 'pkg', className: 'gu-pkg' }, view.package),
+            typeof view.installed?.version === 'string'
+              ? h('span', { key: 'version', className: 'gu-badge' }, t('meta.version', { version: view.installed.version }))
+              : null,
+            h('span', { key: 'badges', className: 'gu-badges' }, badges),
+          ]),
+          h('div', { key: 'meta', className: 'gu-meta' }, meta),
+          h('div', { key: 'hint', className: 'gu-hint' }, hintChildren),
+          switchLines.length === 0 ? null : h('div', { key: 'switch' }, switchLines),
+          view.notice !== undefined && view.notice !== null
+            ? h('div', { key: 'notice', className: 'gu-hint' },
+              typeof view.notice.message === 'string' && view.notice.message !== ''
+                ? view.notice.message
+                : t(`self.notice.${String(view.notice.code ?? 'manual-recovery')}`, {}))
+            : null,
+          isLink && view.codeChanged === true && !running
+            ? h('div', { key: 'changed', className: 'gu-hint' }, t('self.codeChangedHint'))
+            : null,
+          actionsNode,
+          rowError === undefined || rowError === null
+            ? null
+            : h('div', { key: 'error', className: 'gu-row-error' }, errorText(rowError.code, rowError.message, t)),
+          job === undefined || job === null ? null : renderJob(view, job),
         ]);
       };
 
@@ -1231,9 +1481,10 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'gu-page' }, [
         h('style', { key: 'css' }, CSS),
         header,
+        renderSelf(),
         toolbar,
         body,
-      ]);
+      ].filter(node => node !== null && node !== undefined));
     }
 
     /**
